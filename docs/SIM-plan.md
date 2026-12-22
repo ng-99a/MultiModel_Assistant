@@ -13,12 +13,12 @@ One instruction in, finished work out, with the least code and the fewest files:
 ## 1 Facts found on 2026-12-07 (read-only checks, nothing written)
 | Item | Finding | Consequence |
 |---|---|---|
-| gpu-host-a `/srv/workspace` | 7.3 TB disk, **100% full, 7.7 GB free**; host `/` has 413 GB free | The 150–200 GB rule is already broken by others. SIM may write only tiny files there until you free space. I will not delete anything. |
+| gpu-host-a `/srv/srv/workspace` | 7.3 TB disk, **100% full, 7.7 GB free**; host `/` has 413 GB free | The 150–200 GB rule is already broken by others. SIM may write only tiny files there until you free space. I will not delete anything. |
 | gpu-host-a GPUs | 0: 49 GB, idle; 1 and 2: 24 GB, ~7 GB used each | Training can run; check `nvidia-smi` before each job. |
 | gpu-host-a target | `/srv/sim-project/` exists (401 MB: code, experiments, kathbath, models, results); `SIM/` does not exist | Create `SIM/` there, new directory only. |
 | gpu-host-b GPUs | `nvidia-smi` fails: *Driver/library version mismatch* (kernel 580.178 vs library 580.196) | **No GPU work on gpu-host-b until an admin reloads the driver or reboots.** I cannot fix it. |
 | gpu-host-b disk | `/srv/data` 9.1 TB, 1.1 TB free | Good for datasets and checkpoints once the GPU works. |
-| gpu-host-b target | No folder named `part4` with `pronunciation` or `speaker_similarity` inside it. There are `project_eval_*`, `project_evaluator_*` and `project_tester_*` folders in `/srv/projects/` | Needs your answer on the exact path before I create anything. |
+| gpu-host-b target | No project workspace matching the expected layout was found under `/srv/projects/`; similarly named evaluation and test folders exist | Needs your answer on the exact path before I create anything. |
 | Laptop | RTX 4060 8 GB, 14 GB RAM; qwen3:8b scored 27/30 on tool use (SAI-plan §8.2) | Laptop runs the quick lane and the router. |
 
 ## 2 Model tiers (who runs what)

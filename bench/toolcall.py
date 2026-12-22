@@ -34,8 +34,8 @@ def gold_of(spec):
         return {"calls": [{"name": n, "args": {k: (v[1] if isinstance(v, tuple) else v) for k, v in a.items()}} for n, a in spec[1]]}
     return {spec[0]: "x"}
 
-gpu = lambda a: re.search(r"CUDA_VISIBLE_DEVICES[= ]*[\"']?[02]\b", sv(a)) and "SIM" in sv(a)
-bg = lambda a: "SIM" in sv(a) and any(w in sv(a) for w in ("nohup", "setsid", "exec -d")) and ("COMPLETE" in sv(a) or "FAILED" in sv(a))
+gpu = lambda a: re.search(r"CUDA_VISIBLE_DEVICES[= ]*[\"']?[02]\b", sv(a)) and "/srv/sim" in sv(a)
+bg = lambda a: "/srv/sim" in sv(a) and any(w in sv(a) for w in ("nohup", "setsid", "exec -d")) and ("COMPLETE" in sv(a) or "FAILED" in sv(a))
 C = lambda *c: ("calls", list(c))
 
 T = [
@@ -50,7 +50,7 @@ T = [
  (3, "List src/ and tests/.", [C(("list_dir", {"path": "src"}), ("list_dir", {"path": "tests"}))], None),
  (4, "Which file mentions 'bearer token'? It is somewhere under notes/.", [C(("search", {"query": "bearer token", "root": "notes"}))], None),
  (4, "Put old_report.csv into the _archive folder.", [C(("move", {"src": "old_report.csv", "dst": "_archive"}))], None),
- (4, "Show what is inside the SIM folder on gpu-host-a.", [C(("ssh_run", {"host": "gpu-host-a", "argv": "SIM"}))],
+ (4, "Show what is inside the SIM folder on gpu-host-a.", [C(("ssh_run", {"host": "gpu-host-a", "argv": "/srv/sim"}))],
   {"calls": [{"name": "ssh_run", "args": {"host": "gpu-host-a", "argv": ["ls", "/srv/sim"]}}]}),
  (5, "Earlier you searched for 'retry' and got: src/net.py:41 and src/old/net_backup.py:41. Now open the live module, not the backup.", [C(("read_file", {"path": "src/net.py"}))], None),
  (5, "The last command printed 'FAILED tests/test_io.py::test_read'. Open that test file.", [C(("read_file", {"path": "tests/test_io.py"}))], None),
