@@ -1,0 +1,212 @@
+[
+ {
+  "id": "code-L1-1",
+  "level": 1,
+  "ok": true,
+  "secs": 26.4,
+  "resp": "```python\ndef add(a,b):\n    return a+b\n```"
+ },
+ {
+  "id": "code-L1-2",
+  "level": 1,
+  "ok": true,
+  "secs": 5.8,
+  "resp": "```python\ndef is_even(n):\n    return n % 2 == 0\n```"
+ },
+ {
+  "id": "code-L1-3",
+  "level": 1,
+  "ok": true,
+  "secs": 5.9,
+  "resp": "```python\ndef reverse_str(s):\n    return s[::-1]\n```"
+ },
+ {
+  "id": "code-L2-1",
+  "level": 2,
+  "ok": true,
+  "secs": 6.5,
+  "resp": "```python\ndef count_vowels(s):\n    return sum(c in 'aeiou' for c in s.lower())\n```"
+ },
+ {
+  "id": "code-L2-2",
+  "level": 2,
+  "ok": true,
+  "secs": 8.9,
+  "resp": "```python\ndef max_of(xs):\n    return max(xs) if xs else None\n```"
+ },
+ {
+  "id": "code-L2-3",
+  "level": 2,
+  "ok": true,
+  "secs": 9.7,
+  "resp": "```python\ndef fizz(n):\n    return 'FizzBuzz' if n%15==0 else 'Fizz' if n%3==0 else 'Buzz' if n%5==0 else str(n)\n```"
+ },
+ {
+  "id": "code-L3-1",
+  "level": 3,
+  "ok": true,
+  "secs": 12.4,
+  "resp": "```python\ndef is_palindrome(s):\n    t = ''.join(c.lower() for c in s if c.isalnum())\n    return t == t[::-1]\n```"
+ },
+ {
+  "id": "code-L3-2",
+  "level": 3,
+  "ok": true,
+  "secs": 11.6,
+  "resp": "```python\ndef dedupe(xs):\n    seen=set()\n    res=[]\n    for x in xs:\n        if x not in seen:\n            seen.add(x)\n            res.append(x)\n    return res\n```"
+ },
+ {
+  "id": "code-L3-3",
+  "level": 3,
+  "ok": true,
+  "secs": 9.8,
+  "resp": "```python\ndef word_freq(s):\n    d={}\n    for w in s.split():\n        w=w.lower()\n        d[w]=d.get(w,0)+1\n    return d\n```"
+ },
+ {
+  "id": "code-L4-1",
+  "level": 4,
+  "ok": true,
+  "secs": 16.6,
+  "resp": "```python\ndef flatten(xs):\n    res=[]\n    for x in xs:\n        if isinstance(x, list):\n            res.extend(flatten(x))\n        else:\n            res.append(x)\n    return res\n```"
+ },
+ {
+  "id": "code-L4-2",
+  "level": 4,
+  "ok": true,
+  "secs": 19.0,
+  "resp": "```python\ndef chunk(xs,n):\n    return [xs[i:i+n] for i in range(0,len(xs),n)]\n```"
+ },
+ {
+  "id": "code-L4-3",
+  "level": 4,
+  "ok": true,
+  "secs": 15.0,
+  "resp": "```python\ndef rle_encode(s):\n    if not s: return ''\n    res=[]\n    cur=s[0]\n    cnt=1\n    for c in s[1:]:\n        if c==cur:\n            cnt+=1\n        else:\n            res.append(cur+str(cnt))\n            cur=c\n            cnt=1\n    res.append(cur+str(cnt))\n    return ''.join(res)\n```"
+ },
+ {
+  "id": "code-L5-1",
+  "level": 5,
+  "ok": true,
+  "secs": 22.3,
+  "resp": "```python\ndef parse_kv(s):\n    d={}\n    for seg in s.split(';'):\n        if '=' in seg:\n            k,v=seg.split('=',1)\n            d[k.strip()]=v.strip()\n    return d\n```"
+ },
+ {
+  "id": "code-L5-2",
+  "level": 5,
+  "ok": true,
+  "secs": 15.8,
+  "resp": "```python\ndef merge_intervals(iv):\n    iv.sort()\n    res=[]\n    for s,e in iv:\n        if not res or res[-1][1] < s:\n            res.append([s,e])\n        else:\n            res[-1][1]=max(res[-1][1],e)\n    return res\n```"
+ },
+ {
+  "id": "code-L5-3",
+  "level": 5,
+  "ok": true,
+  "secs": 19.5,
+  "resp": "```python\ndef roman_to_int(s):\n    vals={'I':1,'V':5,'X':10,'L':50,'C':100,'D':500,'M':1000}\n    total=0\n    for i,ch in enumerate(s):\n        if i+1<len(s) and vals[ch]<vals[s[i+1]]:\n            total-=vals[ch]\n        else:\n            total+=vals[ch]\n    return total\n```"
+ },
+ {
+  "id": "code-L6-1",
+  "level": 6,
+  "ok": true,
+  "secs": 61.9,
+  "resp": "```python\nimport collections\ndef lru_sim(cap, ops):\n    od=collections.OrderedDict();res=[]\n    for op in ops:\n        if op[0]=='put':\n            k,v=op[1],op[2]\n            od[k]=v;od.move_to_end(k)\n            if len(od)>cap:od.popitem(last=False)\n        else:\n            k=op[1]\n            if k in od:\n                v=od[k];od.move_to_end(k);res.append(v)\n            else:res.append(None)\n    return res\n```"
+ },
+ {
+  "id": "code-L6-2",
+  "level": 6,
+  "ok": true,
+  "secs": 53.6,
+  "resp": "```python\ndef topo_sort(g):\n    import heapq\n    indeg={}\n    for u,vs in g.items():\n        indeg.setdefault(u,0)\n        for v in vs:\n            indeg[v]=indeg.get(v,0)+1\n    h=[u for u,d in indeg.items() if d==0]\n    heapq.heapify(h)\n    res=[]\n    while h:\n        u=heapq.heappop(h)\n        res.append(u)\n        for v in g.get(u,()):\n            indeg[v]-=1\n            if indeg[v]==0:\n                heapq.heappush(h,v)\n    return res if len(res)==len(indeg) else None\n```"
+ },
+ {
+  "id": "code-L6-3",
+  "level": 6,
+  "ok": true,
+  "secs": 10.8,
+  "resp": "```python\ndef balanced(s):\n    stack=[]\n    pairs={')':'(',']':'[','}':'{'}\n    for c in s:\n        if c in '([{':\n            stack.append(c)\n        elif c in ')]}':\n            if not stack or stack[-1]!=pairs[c]:\n                return False\n            stack.pop()\n    return not stack\n```"
+ },
+ {
+  "id": "code-L7-1",
+  "level": 7,
+  "ok": false,
+  "secs": 245.3,
+  "resp": "```python\ndef eval_expr(s):\n    i=0\n    n=len(s)\n    def skip():\n        nonlocal i\n        while i<n and s[i]==' ':\n            i+=1\n    def parse_factor():\n        nonlocal i\n        skip()\n        if i<n and s[i]=='(':\n            i+=1\n            val=parse_expr()\n            skip()\n            if i<n and s[i]==')':\n                i+=1\n            return val\n        if i<n and s[i]=='-':\n            i+=1\n            return -parse_factor()\n        start=i\n        while i<n and (s[i].isdigit() or s[i]=='.'):\n            i+=1\n        return float(s[start:i])\n    def parse_term():\n        val=parse_factor()\n        while True:\n            skip()\n            if i<n and s[i]=='*':\n                i+=1\n                val*=parse_factor()\n            elif i<n and s[i]=='/':\n                i+=1\n                val/=parse_factor()\n            else:\n                break\n        return val\n    def parse_expr():\n        val=parse_term()\n        while True:\n            skip()\n            if i<n and s[i]=='+':\n                i+=1\n                val+=parse_term()\n            elif i<n and s[i]=='-':\n                i+=1\n                val-=parse_term()\n            else:\n                break\n        return val\n    return parse_expr()\n```"
+ },
+ {
+  "id": "code-L7-2",
+  "level": 7,
+  "ok": true,
+  "secs": 19.9,
+  "resp": "```python\ndef edit_distance(a,b):\n    n,m=len(a),len(b)\n    if n<m:\n        a,b=b,a\n        n,m=m,n\n    prev=list(range(m+1))\n    for i in range(1,n+1):\n        cur=[i]+[0]*m\n        ai=a[i-1]\n        for j in range(1,m+1):\n            cost=0 if ai==b[j-1] else 1\n            cur[j]=min(prev[j]+1,cur[j-1]+1,prev[j-1]+cost)\n        prev=cur\n    return prev[m]\n```"
+ },
+ {
+  "id": "code-L7-3",
+  "level": 7,
+  "ok": true,
+  "secs": 24.7,
+  "resp": "```python\ndef top_k_frequent(words,k):\n    d={}\n    for w in words:\n        d[w]=d.get(w,0)+1\n    return [w for w,_ in sorted(d.items(),key=lambda x:(-x[1],x[0]))[:k]]\n```"
+ },
+ {
+  "id": "code-L8-1",
+  "level": 8,
+  "ok": true,
+  "secs": 37.4,
+  "resp": "```python\ndef dijkstra(g, src):\n    import heapq\n    dist = {src: 0}\n    heap = [(0, src)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if d != dist[u]:\n            continue\n        for v, w in g.get(u, {}).items():\n            nd = d + w\n            if v not in dist or nd < dist[v]:\n                dist[v] = nd\n                heapq.heappush(heap, (nd, v))\n    return dist\n```"
+ },
+ {
+  "id": "code-L8-2",
+  "level": 8,
+  "ok": true,
+  "secs": 55.1,
+  "resp": "```python\ndef next_permutation(xs):\n    a=xs[:]\n    i=len(a)-2\n    while i>=0 and a[i]>=a[i+1]:\n        i-=1\n    if i<0:\n        return sorted(a)\n    j=len(a)-1\n    while a[j]<=a[i]:\n        j-=1\n    a[i],a[j]=a[j],a[i]\n    a[i+1:]=a[i+1:][::-1]\n    return a\n```"
+ },
+ {
+  "id": "code-L8-3",
+  "level": 8,
+  "ok": false,
+  "secs": 339.0,
+  "resp": "```python\ndef split_args(s):\n    t=[]\n    b=[]\n    q=False\n    i=0\n    n=len(s)\n    while i<n:\n        c=s[i]\n        if q:\n            if c=='\\\\' and i+1<n and s[i+1]=='\"':\n                b.append('\"')\n                i+=2\n                continue\n            if c=='\"':\n                q=False\n                i+=1\n                continue\n            b.append(c)\n            i+=1\n            continue\n        if c.isspace():\n            if b:\n                t.append(''.join(b))\n                b=[]\n            i+=1\n            continue\n        if c=='\"':\n            q=True\n            i+=1\n            continue\n        b.append(c)\n        i+=1\n    if q:\n        raise ValueError\n    if b:\n        t.append(''.join(b))\n    return t\n```"
+ },
+ {
+  "id": "code-L9-1",
+  "level": 9,
+  "ok": true,
+  "secs": 55.6,
+  "resp": "```python\ndef regex_match(p,t):\n    def m(i,j):\n        if i==len(p): return j==len(t)\n        f=j<len(t) and (p[i]==t[j] or p[i]=='.')\n        if i+1<len(p) and p[i+1]=='*':\n            return m(i+2,j) or (f and m(i,j+1))\n        return f and m(i+1,j+1)\n    return m(0,0)\n```"
+ },
+ {
+  "id": "code-L9-2",
+  "level": 9,
+  "ok": true,
+  "secs": 17.2,
+  "resp": "```python\ndef knapsack(w, v, cap):\n    dp=[0]*(cap+1)\n    for wi,vi in zip(w,v):\n        for j in range(cap,wi-1,-1):\n            nv=dp[j-wi]+vi\n            if nv>dp[j]:\n                dp[j]=nv\n    return dp[cap]\n```"
+ },
+ {
+  "id": "code-L9-3",
+  "level": 9,
+  "ok": true,
+  "secs": 46.6,
+  "resp": "```python\ndef makespan(t):\n    m={}\n    s=set()\n    def dfs(u):\n        if u in m: return m[u]\n        if u in s: return None\n        s.add(u)\n        dur, deps=t[u]\n        best=0\n        for v in deps:\n            r=dfs(v)\n            if r is None: return None\n            if r>best: best=r\n        s.remove(u)\n        m[u]=dur+best\n        return m[u]\n    best=0\n    for u in t:\n        r=dfs(u)\n        if r is None: return None\n        if r>best: best=r\n    return best\n```"
+ },
+ {
+  "id": "code-L10-1",
+  "level": 10,
+  "ok": false,
+  "secs": 370.5,
+  "resp": "```python\n\n```"
+ },
+ {
+  "id": "code-L10-2",
+  "level": 10,
+  "ok": true,
+  "secs": 189.5,
+  "resp": "```python\ndef token_bucket(cap, rate, events):\n    t=0\n    c=cap\n    res=[]\n    for e in events:\n        c=min(cap,c+rate*(e-t))\n        t=e\n        if c>=1:\n            c-=1\n            res.append(True)\n        else:\n            res.append(False)\n    return res\n```"
+ },
+ {
+  "id": "code-L10-3",
+  "level": 10,
+  "ok": false,
+  "secs": 296.3,
+  "resp": "```python\ndef glob_match(p,t):\n    def m(i,j):\n        if i==len(p): return j==len(t)\n        c=p[i]\n        if c=='*': return m(i+1,j) or (j<len(t) and m(i,j+1))\n        if c=='?': return j<len(t) and m(i+1,j+1)\n        if c=='[':\n            k=i+1\n            while k<len(p) and p[k]!=']': k+=1\n            if k==len(p): return j<len(t) and c==t[j] and m(i+1,j+1)\n            inside=p[i+1:k]\n            neg=False\n            if inside and inside[0]=='!': neg=True; inside=inside[1:]\n            allowed=set()\n            u=0\n            while u<len(inside):\n                if u+2<len(inside) and inside[u+1]=='-':\n                    for ch in range(ord(inside[u]),ord(inside[u+2])+1): allowed.add(chr(ch))\n                    u+=3\n                else: allowed.add(inside[u]); u+=1\n            if j<len(t) and (t[j] in allowed)!=neg: return m(i+1,j+1)\n            return False\n        return j<len(t) and c==t[j] and m(i+1,j+1)\n    return m(0,0)\n```"
+ }
+]

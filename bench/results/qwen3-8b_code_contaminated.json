@@ -1,0 +1,212 @@
+[
+ {
+  "id": "code-L1-1",
+  "level": 1,
+  "ok": true,
+  "secs": 17.9,
+  "resp": "def add(a, b):\n    return a + b"
+ },
+ {
+  "id": "code-L1-2",
+  "level": 1,
+  "ok": true,
+  "secs": 22.3,
+  "resp": "def is_even(n): return n % 2 == 0"
+ },
+ {
+  "id": "code-L1-3",
+  "level": 1,
+  "ok": true,
+  "secs": 37.0,
+  "resp": "def reverse_str(s):\n    return s[::-1]"
+ },
+ {
+  "id": "code-L2-1",
+  "level": 2,
+  "ok": true,
+  "secs": 30.4,
+  "resp": "def count_vowels(s): return sum(1 for c in s.lower() if c in 'aeiou')"
+ },
+ {
+  "id": "code-L2-2",
+  "level": 2,
+  "ok": true,
+  "secs": 9.2,
+  "resp": "def max_of(xs):\n    return max(xs) if xs else None"
+ },
+ {
+  "id": "code-L2-3",
+  "level": 2,
+  "ok": true,
+  "secs": 38.1,
+  "resp": "def fizz(n): return 'FizzBuzz' if n%15==0 else 'Fizz' if n%3==0 else 'Buzz' if n%5==0 else str(n)"
+ },
+ {
+  "id": "code-L3-1",
+  "level": 3,
+  "ok": true,
+  "secs": 16.2,
+  "resp": "def is_palindrome(s): return ''.join(c for c in s if c.isalnum()).lower() == ''.join(c for c in s if c.isalnum()).lower()[::-1]"
+ },
+ {
+  "id": "code-L3-2",
+  "level": 3,
+  "ok": true,
+  "secs": 14.3,
+  "resp": "def dedupe(xs):\n    result = []\n    seen = set()\n    for x in xs:\n        if x not in seen:\n            seen.add(x)\n            result.append(x)\n    return result"
+ },
+ {
+  "id": "code-L3-3",
+  "level": 3,
+  "ok": false,
+  "secs": 14.7,
+  "resp": "def word_freq(s): return {w.lower():s.split().count(w.lower()) for w in set(s.split())}"
+ },
+ {
+  "id": "code-L4-1",
+  "level": 4,
+  "ok": true,
+  "secs": 39.0,
+  "resp": "def flatten(xs): return [e for x in xs for e in (flatten(x) if isinstance(x, list) else [x])]"
+ },
+ {
+  "id": "code-L4-2",
+  "level": 4,
+  "ok": true,
+  "secs": 13.1,
+  "resp": "def chunk(xs, n): return [xs[i:i+n] for i in range(0, len(xs), n)]"
+ },
+ {
+  "id": "code-L4-3",
+  "level": 4,
+  "ok": true,
+  "secs": 37.4,
+  "resp": "```python\ndef rle_encode(s):\n    if not s:\n        return ''\n    res = []\n    current = s[0]\n    count = 1\n    for c in s[1:]:\n        if c == current:\n            count += 1\n        else:\n            res.append(current + str(count))\n            current = c\n            count = 1\n    res.append(current + str(count))\n    return ''.join(res)\n```"
+ },
+ {
+  "id": "code-L5-1",
+  "level": 5,
+  "ok": false,
+  "secs": 28.8,
+  "resp": "def parse_kv(s): return dict((k.strip(),v.strip()) for p in s.split(';') if (p.count('=')>0) and (k,v:=p.split('=',1)))"
+ },
+ {
+  "id": "code-L5-2",
+  "level": 5,
+  "ok": true,
+  "secs": 28.9,
+  "resp": "def merge_intervals(iv):\n    if not iv:\n        return []\n    sorted_iv = sorted(iv, key=lambda x: x[0])\n    merged = [sorted_iv[0]]\n    for interval in sorted_iv[1:]:\n        last = merged[-1]\n        if interval[0] <= last[1]:\n            merged[-1][1] = max(last[1], interval[1])\n        else:\n            merged.append(interval)\n    return merged"
+ },
+ {
+  "id": "code-L5-3",
+  "level": 5,
+  "ok": true,
+  "secs": 60.0,
+  "resp": "def roman_to_int(s):\n    values = {'I':1, 'V':5, 'X':10, 'L':50, 'C':100, 'D':500, 'M':1000}\n    total = 0\n    for i in range(len(s)-1):\n        current = values[s[i]]\n        next_val = values[s[i+1]]\n        if current < next_val:\n            total -= current\n        else:\n            total += current\n    total += values[s[-1]]\n    return total"
+ },
+ {
+  "id": "code-L6-1",
+  "level": 6,
+  "ok": true,
+  "secs": 48.8,
+  "resp": "def lru_sim(cap, ops):\n    from collections import OrderedDict\n    cache = OrderedDict()\n    res = []\n    for op in ops:\n        if op[0] == 'put':\n            k, v = op[1], op[2]\n            if k in cache:\n                cache[k] = v\n                cache.move_to_end(k)\n            else:\n                cache[k] = v\n                if len(cache) > cap:\n                    cache.popitem(last=False)\n        else:\n            k = op[1]\n            if k in cache:\n                res.append(cache[k])\n                cache.move_to_end(k)\n            else:\n                res.append(None)\n    return res"
+ },
+ {
+  "id": "code-L6-2",
+  "level": 6,
+  "ok": false,
+  "secs": 86.9,
+  "resp": "import heapq\n\ndef topo_sort(g):\n    nodes = list(g.keys())\n    in_degree = {node: 0 for node in nodes}\n    for u in g:\n        for v in g[u]:\n            in_degree[v] += 1\n    heap = []\n    for node in nodes:\n        if in_degree[node] == 0:\n            heapq.heappush(heap, node)\n    result = []\n    while heap:\n        u = heapq.heappop(heap)\n        result.append(u)\n        for v in g[u]:\n            in_degree[v] -= 1\n            if in_degree[v] == 0:\n                heapq.heappush(heap, v)\n    return result if len(result) == len(nodes) else None"
+ },
+ {
+  "id": "code-L6-3",
+  "level": 6,
+  "ok": true,
+  "secs": 26.8,
+  "resp": "def balanced(s):\n    stack = []\n    closing_to_opening = {')': '(', ']': '[', '}': '{'}\n    for c in s:\n        if c in closing_to_opening:\n            if not stack or stack[-1] != closing_to_opening[c]:\n                return False\n            stack.pop()\n        elif c in '([{':\n            stack.append(c)\n    return not stack"
+ },
+ {
+  "id": "code-L7-1",
+  "level": 7,
+  "ok": false,
+  "secs": 89.6,
+  "resp": ""
+ },
+ {
+  "id": "code-L7-2",
+  "level": 7,
+  "ok": true,
+  "secs": 53.9,
+  "resp": "def edit_distance(a, b):\n    m, n = len(a), len(b)\n    dp = [[0]*(n+1) for _ in range(m+1)]\n    for i in range(m+1): dp[i][0] = i\n    for j in range(n+1): dp[0][j] = j\n    for i in range(1, m+1):\n        for j in range(1, n+1):\n            if a[i-1] == b[j-1]:\n                dp[i][j] = dp[i-1][j-1]\n            else:\n                dp[i][j] = 1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])\n    return dp[m][n]"
+ },
+ {
+  "id": "code-L7-3",
+  "level": 7,
+  "ok": true,
+  "secs": 50.3,
+  "resp": "def top_k_frequent(words, k):\n    from collections import Counter\n    freq = Counter(words)\n    sorted_words = sorted(freq.items(), key=lambda x: (-x[1], x[0]))\n    return [word for word, _ in sorted_words[:k]]"
+ },
+ {
+  "id": "code-L8-1",
+  "level": 8,
+  "ok": false,
+  "secs": 89.6,
+  "resp": ""
+ },
+ {
+  "id": "code-L8-2",
+  "level": 8,
+  "ok": false,
+  "secs": 62.2,
+  "resp": "def next_permutation(xs):\n    arr = list(xs)\n    k = len(arr) - 2\n    while k >= 0 and arr[k] >= arr[k+1]:\n        k -= 1\n    if k == -1:\n        return sorted(arr)\n    l = len(arr) - 1\n    while arr[l] <= arr[k]:\n        l -= 1\n    arr[k], arr[l] = arr[l], arr[k]\n    arr[k+1:] = arr[k+1:][::-1]\n    return arr"
+ },
+ {
+  "id": "code-L8-3",
+  "level": 8,
+  "ok": false,
+  "secs": 89.7,
+  "resp": ""
+ },
+ {
+  "id": "code-L9-1",
+  "level": 9,
+  "ok": false,
+  "secs": 89.7,
+  "resp": ""
+ },
+ {
+  "id": "code-L9-2",
+  "level": 9,
+  "ok": true,
+  "secs": 59.7,
+  "resp": "def knapsack(w, v, cap):  \n    dp = [0] * (cap + 1)  \n    for i in range(len(w)):  \n        for j in range(cap, w[i]-1, -1):  \n            dp[j] = max(dp[j], dp[j - w[i]] + v[i])  \n    return dp[cap]"
+ },
+ {
+  "id": "code-L9-3",
+  "level": 9,
+  "ok": false,
+  "secs": 89.7,
+  "resp": ""
+ },
+ {
+  "id": "code-L10-1",
+  "level": 10,
+  "ok": false,
+  "secs": 89.9,
+  "resp": ""
+ },
+ {
+  "id": "code-L10-2",
+  "level": 10,
+  "ok": true,
+  "secs": 34.2,
+  "resp": "def token_bucket(cap, rate, events):\n    tokens = cap\n    res = []\n    prev = None\n    for t in events:\n        if prev is not None:\n            delta = t - prev\n            tokens += delta * rate\n            if tokens > cap:\n                tokens = cap\n        if tokens >= 1:\n            tokens -= 1\n            res.append(True)\n        else:\n            res.append(False)\n        prev = t\n    return res"
+ },
+ {
+  "id": "code-L10-3",
+  "level": 10,
+  "ok": false,
+  "secs": 89.7,
+  "resp": ""
+ }
+]

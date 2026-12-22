@@ -1,0 +1,41 @@
+files-L1-1         PASS 2.2s
+files-L1-2         PASS 5.5s
+files-L1-3         PASS 6.3s
+files-L2-1         PASS 2.3s
+files-L2-2         PASS 6.2s
+files-L2-3         PASS 6.1s
+files-L3-1         PASS 2.1s
+files-L3-2         PASS 17.7s
+files-L3-3         PASS 16.8s
+files-L4-1         PASS 1.6s
+files-L4-2         PASS 14.4s
+files-L4-3         PASS 15.0s
+files-L5-1         PASS 1.9s
+files-L5-2         PASS 110.7s
+files-L5-3         fail 15.9s
+files-L6-1         PASS 2.4s
+files-L6-2         fail 89.4s
+files-L6-3         fail 22.7s
+files-L7-1         PASS 2.7s
+files-L7-2         fail 46.1s
+files-L7-3         fail 53.8s
+files-L8-1         PASS 2.8s
+files-L8-2         PASS 92.4s
+files-L8-3         fail 32.2s
+files-L9-1         PASS 3.6s
+files-L9-2         fail 44.8s
+files-L9-3         fail 85.9s
+files-L10-1        PASS 3.8s
+files-L10-2        fail 80.5s
+files-L10-3        fail 80.8s
+L1: 3/3
+L2: 3/3
+L3: 3/3
+L4: 3/3
+L5: 2/3
+L6: 1/3
+L7: 1/3
+L8: 2/3
+L9: 1/3
+L10: 1/3
+TOTAL 20/30

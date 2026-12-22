@@ -1,0 +1,212 @@
+[
+ {
+  "id": "code-L1-1",
+  "level": 1,
+  "ok": true,
+  "secs": 1.7,
+  "resp": "```python\ndef add(a, b):\n    return a + b\n```"
+ },
+ {
+  "id": "code-L1-2",
+  "level": 1,
+  "ok": true,
+  "secs": 1.4,
+  "resp": "```python\ndef is_even(n):\n    return n % 2 == 0\n```"
+ },
+ {
+  "id": "code-L1-3",
+  "level": 1,
+  "ok": true,
+  "secs": 1.5,
+  "resp": "```python\ndef reverse_str(s):\n    return s[::-1]\n```"
+ },
+ {
+  "id": "code-L2-1",
+  "level": 2,
+  "ok": true,
+  "secs": 4.4,
+  "resp": "```python\ndef count_vowels(s):\n    return sum(1 for c in s.lower() if c in 'aeiou')\n```"
+ },
+ {
+  "id": "code-L2-2",
+  "level": 2,
+  "ok": true,
+  "secs": 1.7,
+  "resp": "```python\ndef max_of(xs):\n    return max(xs) if xs else None\n```"
+ },
+ {
+  "id": "code-L2-3",
+  "level": 2,
+  "ok": true,
+  "secs": 2.6,
+  "resp": "```python\ndef fizz(n):\n    return 'FizzBuzz' if n % 15 == 0 else 'Fizz' if n % 3 == 0 else 'Buzz' if n % 5 == 0 else str(n)\n```"
+ },
+ {
+  "id": "code-L3-1",
+  "level": 3,
+  "ok": false,
+  "secs": 6.1,
+  "resp": "```python\ndef is_palindrome(s):\n    return s == s[::-1]\n```"
+ },
+ {
+  "id": "code-L3-2",
+  "level": 3,
+  "ok": true,
+  "secs": 2.4,
+  "resp": "```python\ndef dedupe(xs):\n    return [x for i, x in enumerate(xs) if xs.index(x) == i]\n```"
+ },
+ {
+  "id": "code-L3-3",
+  "level": 3,
+  "ok": false,
+  "secs": 6.8,
+  "resp": "```python\ndef word_freq(s):\n    return dict((w.lower(), s.split().count(w.lower())) for w in s.split())\n```"
+ },
+ {
+  "id": "code-L4-1",
+  "level": 4,
+  "ok": true,
+  "secs": 3.0,
+  "resp": "```python\ndef flatten(xs):\n    return [y for x in xs for y in (flatten(x) if isinstance(x, list) else [x])]\n```"
+ },
+ {
+  "id": "code-L4-2",
+  "level": 4,
+  "ok": true,
+  "secs": 2.9,
+  "resp": "```python\ndef chunk(xs, n):\n    return [xs[i*n:(i+1)*n] for i in range(len(xs)//n + (1 if len(xs) % n else 0))]\n```"
+ },
+ {
+  "id": "code-L4-3",
+  "level": 4,
+  "ok": true,
+  "secs": 3.3,
+  "resp": "```python\ndef rle_encode(s):\n    result = []\n    count = 1\n    for i in range(len(s)):\n        if i < len(s)-1 and s[i] == s[i+1]:\n            count += 1\n        else:\n            result.append(s[i] + str(count))\n            count = 1\n    return ''.join(result)\n```"
+ },
+ {
+  "id": "code-L5-1",
+  "level": 5,
+  "ok": false,
+  "secs": 10.2,
+  "resp": "```python\ndef parse_kv(s):\n    return {k.strip(): v.strip() for s in s.split(';') if (k, v) := s.split('=', 1)}\n```"
+ },
+ {
+  "id": "code-L5-2",
+  "level": 5,
+  "ok": true,
+  "secs": 4.7,
+  "resp": "```python\ndef merge_intervals(iv):\n    if not iv:\n        return []\n    iv.sort()\n    merged = [iv[0]]\n    for s, e in iv[1:]:\n        last = merged[-1]\n        if s <= last[1]:\n            merged[-1][1] = max(last[1], e)\n        else:\n            merged.append([s, e])\n    return merged\n```"
+ },
+ {
+  "id": "code-L5-3",
+  "level": 5,
+  "ok": true,
+  "secs": 4.3,
+  "resp": "```python\ndef roman_to_int(s):\n    rom_val = {'I':1, 'V':5, 'X':10, 'L':50, 'C':100, 'D':500, 'M':1000}\n    int_val = 0\n    for i in range(len(s)):\n        if i > 0 and rom_val[s[i]] > rom_val[s[i-1]]:\n            int_val += rom_val[s[i]] - 2 * rom_val[s[i-1]]\n        else:\n            int_val += rom_val[s[i]]\n    return int_val\n```"
+ },
+ {
+  "id": "code-L6-1",
+  "level": 6,
+  "ok": true,
+  "secs": 17.1,
+  "resp": "```python\ndef lru_sim(cap, ops):\n    from collections import OrderedDict\n    cache = OrderedDict()\n    res = []\n    for op in ops:\n        if op[0] == 'put':\n            k, v = op[1], op[2]\n            if k in cache:\n                cache.move_to_end(k)\n            cache[k] = v\n            if len(cache) > cap:\n                cache.popitem(last=False)\n        else:\n            k = op[1]\n            if k in cache:\n                cache.move_to_end(k)\n                res.append(cache[k])\n            else:\n                res.append(None)\n    return res\n```"
+ },
+ {
+  "id": "code-L6-2",
+  "level": 6,
+  "ok": false,
+  "secs": 6.1,
+  "resp": "```python\ndef topo_sort(g):\n    in_degree = {node: 0 for node in g}\n    for node in g:\n        for neighbor in g[node]:\n            in_degree[neighbor] = in_degree.get(neighbor, 0) + 1\n    queue = sorted([node for node in in_degree if in_degree[node] == 0])\n    result = []\n    while queue:\n        u = queue.pop(0)\n        result.append(u)\n        for v in g[u]:\n            in_degree[v] -= 1\n            if in_degree[v] == 0:\n                queue.append(v)\n                queue = sorted(queue)\n    if len(result) != len(g):\n        return None\n    return result\n```"
+ },
+ {
+  "id": "code-L6-3",
+  "level": 6,
+  "ok": true,
+  "secs": 3.8,
+  "resp": "```python\ndef balanced(s):\n    stack = []\n    brackets = {'(': ')', '[': ']', '{': '}'}\n    for char in s:\n        if char in brackets:\n            stack.append(char)\n        elif char in brackets.values():\n            if not stack or brackets[stack.pop()] != char:\n                return False\n    return not stack\n```"
+ },
+ {
+  "id": "code-L7-1",
+  "level": 7,
+  "ok": false,
+  "secs": 34.5,
+  "resp": "```python\ndef eval_expr(s):\n    s = s.replace(' ', '')\n    stack = []\n    i = 0\n    while i < len(s):\n        if s[i].isdigit() or s[i] == '.':\n            j = i\n            while j < len(s) and (s[j].isdigit() or s[j] == '.'):\n                j += 1\n            stack.append(float(s[i:j]))\n            i = j\n        elif s[i] == '(':\n            stack.append('(')\n            i += 1\n        elif s[i] == ')':\n            temp = []\n            while stack and stack[-1] != '(':\n                temp.append(stack.pop())\n            if not stack or stack[-1] != '(':\n                raise ValueError(\"Mismatched parentheses\")\n            stack.pop()\n            if not temp:\n                continue\n            val = temp.pop()\n            while temp:\n                op = temp.pop()\n                if op == '+':\n                    val = val + temp.pop()\n                elif op == '-':\n                    val = temp.pop() - val\n                elif op == '*':\n                    val = val * temp.pop()\n                elif op == '/':\n                    divisor = temp.pop()\n                    if divisor == 0:\n                        raise ZeroDivisionError(\"division by zero\")\n                    val = divisor / val\n            stack.append(val)\n            i += 1\n        else:\n            if stack and isinstance(stack[-1], float):\n                stack.append('-')\n            else:\n                stack.append(s[i])\n            i += 1\n    temp = []\n    while stack:\n        val = stack.p"
+ },
+ {
+  "id": "code-L7-2",
+  "level": 7,
+  "ok": true,
+  "secs": 5.4,
+  "resp": "```python\ndef edit_distance(a, b):\n    m, n = len(a), len(b)\n    dp = [[0]*(n+1) for _ in range(m+1)]\n    for i in range(m+1):\n        dp[i][0] = i\n    for j in range(n+1):\n        dp[0][j] = j\n    for i in range(1, m+1):\n        for j in range(1, n+1):\n            if a[i-1] == b[j-1]:\n                dp[i][j] = dp[i-1][j-1]\n            else:\n                dp[i][j] = 1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])\n    return dp[m][n]\n```"
+ },
+ {
+  "id": "code-L7-3",
+  "level": 7,
+  "ok": true,
+  "secs": 13.7,
+  "resp": "```python\ndef top_k_frequent(words, k):\n    freq = {}\n    for word in words:\n        freq[word] = freq.get(word, 0) + 1\n    sorted_words = sorted(freq, key=lambda x: (-freq[x], x))\n    return sorted_words[:k]\n```"
+ },
+ {
+  "id": "code-L8-1",
+  "level": 8,
+  "ok": false,
+  "secs": 20.4,
+  "resp": "```python\ndef dijkstra(g, src):\n    import heapq\n    dist = {src: 0}\n    heap = [(0, src)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if d > dist.get(u, float('inf')):\n            continue\n        for v, w in g.get(u, []):\n            if dist.get(v, float('inf')) > d + w:\n                dist[v] = d + w\n                heapq.heappush(heap, (d + w, v))\n    return dist\n```"
+ },
+ {
+  "id": "code-L8-2",
+  "level": 8,
+  "ok": false,
+  "secs": 5.1,
+  "resp": "```python\ndef next_permutation(xs):\n    i = len(xs) - 2\n    while i >= 0 and xs[i] >= xs[i + 1]:\n        i -= 1\n    if i == -1:\n        return sorted(xs)\n    j = len(xs) - 1\n    while xs[j] <= xs[i]:\n        j -= 1\n    xs[i], xs[j] = xs[j], xs[i]\n    xs[i+1:] = reversed(xs[i+1:])\n    return xs\n```"
+ },
+ {
+  "id": "code-L8-3",
+  "level": 8,
+  "ok": false,
+  "secs": 23.9,
+  "resp": "```python\ndef split_args(s):\n    res = []\n    i = 0\n    while i < len(s):\n        if s[i] == '\"':\n            q = True\n            i += 1\n            while i < len(s):\n                if s[i] == '\"':\n                    if i + 1 < len(s) and s[i+1] == '\\\\':\n                        res.append('\"')\n                        i += 2\n                    else:\n                        i += 1\n                        break\n                elif s[i] == '\\\\' and i + 1 < len(s) and s[i+1] == '\"':\n                    res.append('\"')\n                    i += 2\n                else:\n                    res.append(s[i])\n                    i += 1\n            else:\n                raise ValueError(\"unterminated quote\")\n        else:\n            while i < len(s) and s[i] != ' ':\n                res.append(s[i])\n                i += 1\n            while i < len(s) and s[i] == ' ':\n                i += 1\n    return res\n```"
+ },
+ {
+  "id": "code-L9-1",
+  "level": 9,
+  "ok": true,
+  "secs": 16.0,
+  "resp": "```python\ndef regex_match(p, t):\n    if not p:\n        return not t\n    first_match = t and t[0] == p[0] or p[0] == '.'\n    if len(p) > 1 and p[1] == '*':\n        return regex_match(p[2:], t) or (first_match and regex_match(p, t[1:]))\n    return first_match and regex_match(p[1:], t[1:])\n```"
+ },
+ {
+  "id": "code-L9-2",
+  "level": 9,
+  "ok": true,
+  "secs": 13.3,
+  "resp": "```python\ndef knapsack(w, v, cap):\n    n = len(w)\n    dp = [0] * (cap + 1)\n    for i in range(n):\n        for j in range(cap, w[i] - 1, -1):\n            dp[j] = max(dp[j], dp[j - w[i]] + v[i])\n    return dp[cap]\n```"
+ },
+ {
+  "id": "code-L9-3",
+  "level": 9,
+  "ok": false,
+  "secs": 16.0,
+  "resp": "```python\ndef makespan(t):\n    if not t:\n        return 0\n    graph = {}\n    in_degree = {}\n    for task, (duration, deps) in t.items():\n        graph[task] = []\n        in_degree[task] = 0\n        for dep in deps:\n            if dep not in graph:\n                graph[dep] = []\n            if dep not in in_degree:\n                in_degree[dep] = 0\n            graph[dep].append(task)\n            in_degree[\n```"
+ },
+ {
+  "id": "code-L10-1",
+  "level": 10,
+  "ok": false,
+  "secs": 65.9,
+  "resp": "```python\ndef json_parse(s):\n    def parse(s):\n        if s[0] == '{':\n            s.pop(0)\n            obj = {}\n            while s and s[0] != '}':\n                if s[0] == '\"':\n                    key, s = parse_string(s)\n                    if s and s[0] == ':':\n                        s.pop(0)\n                        val, s = parse(s)\n                        obj[key] = val\n                    else:\n                        raise ValueError\n                else:\n                    raise ValueError\n            if s and s[0] == '}':\n                s.pop(0)\n            return obj, s\n        elif s[0] == '[':\n            s.pop(0)\n            arr = []\n            while s and s[0] != ']':\n                val, s = parse(s)\n                arr.append(val)\n            if s and s[0] == ']':\n                s.pop(0)\n            return arr, s\n        elif s[0] == '\"':\n            return parse_string(s)\n        elif s[0] in '0123456789-':\n            return parse_number(s)\n        elif s[0] in 'tfn':\n            return parse_true_false_null(s)\n        else:\n            raise ValueError\n    def parse_string(s):\n        s.pop(0)\n        res = []\n        while s and s[0] != '\"':\n            if s[0] == '\\\\':\n                if s[1] == 'n':\n                    res.append('\\n')\n                elif s[1] == '\"':\n                    res.append('\"')\n                elif s[1] == '\\\\':\n                    res.append('\\\\')\n                elif s[1] == '/':\n                    res.append('/')\n "
+ },
+ {
+  "id": "code-L10-2",
+  "level": 10,
+  "ok": true,
+  "secs": 5.4,
+  "resp": "```python\ndef token_bucket(cap, rate, events):\n    tokens = cap\n    time = 0\n    result = []\n    for t in events:\n        if t > time:\n            tokens = min(cap, tokens + rate * (t - time))\n            time = t\n        result.append(tokens > 0)\n        if result[-1]:\n            tokens -= 1\n    return result\n```"
+ },
+ {
+  "id": "code-L10-3",
+  "level": 10,
+  "ok": false,
+  "secs": 32.4,
+  "resp": "```python\ndef glob_match(p, t):\n    i = j = 0\n    while i < len(p):\n        if p[i] == '*':\n            if i + 1 < len(p):\n                target = p[i + 1]\n                while j < len(t) and t[j] != target:\n                    j += 1\n            else:\n                while j < len(t):\n                    j += 1\n            i += 1\n        elif p[i] == '?':\n            j += 1\n            i += 1\n        elif p[i] == '[':\n            i += 1\n            if i < len(p) and p[i] == '!':\n                i += 1\n                end = p.find(']', i)\n                if end == -1:\n                    return False\n                chars = p[i:end]\n                while j < len(t) and t[j] not in chars:\n                    j += 1\n                if j < len(t):\n                    j += 1\n                i = end + 1\n            else:\n                end = p.find(']', i)\n                if end == -1:\n                    return False\n                chars = p[i:end]\n                while j < len(t) and t[j] not in chars:\n                    j += 1\n                if j < len(t):\n                    j += 1\n                i = end + 1\n        else:\n            if j < len(t) and t[j] == p[i]:\n                j += 1\n            else:\n                return False\n            i += 1\n    return j == len(t)\n```"
+ }
+]

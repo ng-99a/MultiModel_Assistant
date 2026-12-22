@@ -1,0 +1,46 @@
+{
+ "qwen3:8b": {
+  "base": "http://localhost:11434/v1",
+  "tier": "local",
+  "slug": "qwen3-8b",
+  "nothink": true,
+  "roles": [
+   "router",
+   "toolcall",
+   "files",
+   "judge",
+   "research",
+   "answer"
+  ]
+ },
+ "inkling-2-mini": {
+  "state": "state/kaggle1.json",
+  "tier": "cloud",
+  "slug": "inkling-2-mini",
+  "nothink": false,
+  "roles": [
+   "router",
+   "toolcall",
+   "files",
+   "code",
+   "judge",
+   "research",
+   "answer"
+  ]
+ },
+ "gpt-oss:20b": {
+  "base": "http://localhost:11434/v1",
+  "tier": "local",
+  "slug": "gpt-oss-20b",
+  "effort": "medium",
+  "roles": [
+   "router",
+   "toolcall",
+   "files",
+   "code",
+   "judge",
+   "research",
+   "answer"
+  ]
+ }
+}

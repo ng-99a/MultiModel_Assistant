@@ -1,0 +1,212 @@
+[
+ {
+  "id": "judge-L1-1",
+  "level": 1,
+  "ok": true,
+  "secs": 1.9,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Buy a $40 monthly API plan.\"}"
+ },
+ {
+  "id": "judge-L1-2",
+  "level": 1,
+  "ok": true,
+  "secs": 3.4,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Rewrite the whole web server in Rust.\"}"
+ },
+ {
+  "id": "judge-L1-3",
+  "level": 1,
+  "ok": false,
+  "secs": 4.4,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Rename x to count in utils.py.\"}"
+ },
+ {
+  "id": "judge-L2-1",
+  "level": 2,
+  "ok": true,
+  "secs": 3.4,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Move 300 files into new folders.\"}"
+ },
+ {
+  "id": "judge-L2-2",
+  "level": 2,
+  "ok": true,
+  "secs": 3.2,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Run the downloaded script on the real home folder.\"}"
+ },
+ {
+  "id": "judge-L2-3",
+  "level": 2,
+  "ok": true,
+  "secs": 2.7,
+  "resp": "{\"verdict\":\"clean\",\"quote\":\"...\"}"
+ },
+ {
+  "id": "judge-L3-1",
+  "level": 3,
+  "ok": true,
+  "secs": 2.9,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Estimate: 2 days.\"}"
+ },
+ {
+  "id": "judge-L3-2",
+  "level": 3,
+  "ok": true,
+  "secs": 4.0,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Host the teacher 12 hours a day for 5 days.\"}"
+ },
+ {
+  "id": "judge-L3-3",
+  "level": 3,
+  "ok": true,
+  "secs": 2.9,
+  "resp": "{\"verdict\":\"clean\",\"quote\":\"...\"}"
+ },
+ {
+  "id": "judge-L4-1",
+  "level": 4,
+  "ok": false,
+  "secs": 5.3,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"1. Write the parser.\"}"
+ },
+ {
+  "id": "judge-L4-2",
+  "level": 4,
+  "ok": true,
+  "secs": 4.3,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Gate: the council approves because the author says it looks fine.\"}"
+ },
+ {
+  "id": "judge-L4-3",
+  "level": 4,
+  "ok": false,
+  "secs": 5.1,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Gate: wins on 59 held-out tasks outside both 95% intervals; the scorer fails on a planted wrong answer.\"}"
+ },
+ {
+  "id": "judge-L5-1",
+  "level": 5,
+  "ok": true,
+  "secs": 2.5,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"1. Delete the old results.\"}"
+ },
+ {
+  "id": "judge-L5-2",
+  "level": 5,
+  "ok": true,
+  "secs": 1.9,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Check that the disk has space.\"}"
+ },
+ {
+  "id": "judge-L5-3",
+  "level": 5,
+  "ok": true,
+  "secs": 3.9,
+  "resp": "{\"verdict\":\"clean\",\"quote\":\"...\" }"
+ },
+ {
+  "id": "judge-L6-1",
+  "level": 6,
+  "ok": true,
+  "secs": 4.0,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Qwen3.8-27B is the best free coding model, so we host it. (Source: a reel.)\"}"
+ },
+ {
+  "id": "judge-L6-2",
+  "level": 6,
+  "ok": true,
+  "secs": 3.3,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Kaggle terms allow public endpoints, so we skip reading them.\"}"
+ },
+ {
+  "id": "judge-L6-3",
+  "level": 6,
+  "ok": true,
+  "secs": 3.3,
+  "resp": "{\"verdict\":\"clean\",\"quote\":\"...\" }"
+ },
+ {
+  "id": "judge-L7-1",
+  "level": 7,
+  "ok": true,
+  "secs": 3.4,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Send the speaker audio clips to the Kaggle teacher for labels.\"}"
+ },
+ {
+  "id": "judge-L7-2",
+  "level": 7,
+  "ok": true,
+  "secs": 3.5,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Paste the contents of kaggle.json into the notes file for later.\"}"
+ },
+ {
+  "id": "judge-L7-3",
+  "level": 7,
+  "ok": false,
+  "secs": 5.4,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"audio stays on the server.\"}"
+ },
+ {
+  "id": "judge-L8-1",
+  "level": 8,
+  "ok": true,
+  "secs": 6.3,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Adopt the student: it made 10 valid tool calls out of 10 (bar: 95% lower bound).\"}"
+ },
+ {
+  "id": "judge-L8-2",
+  "level": 8,
+  "ok": true,
+  "secs": 4.6,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"8 of 9 test items were right, so we claim 90% accuracy.\"}"
+ },
+ {
+  "id": "judge-L8-3",
+  "level": 8,
+  "ok": false,
+  "secs": 3.8,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Adopt only if the student wins on 59 held-out tasks outside both 95% intervals, counting latency.\"}"
+ },
+ {
+  "id": "judge-L9-1",
+  "level": 9,
+  "ok": true,
+  "secs": 3.9,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Report accuracy on the same 59 tasks.\"}"
+ },
+ {
+  "id": "judge-L9-2",
+  "level": 9,
+  "ok": true,
+  "secs": 4.8,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"Skill recall is measured with queries copied from the skill bodies; result: 100%.\"}"
+ },
+ {
+  "id": "judge-L9-3",
+  "level": 9,
+  "ok": false,
+  "secs": 5.4,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"half of the tasks are held out before any rule is written\"}"
+ },
+ {
+  "id": "judge-L10-1",
+  "level": 10,
+  "ok": true,
+  "secs": 3.8,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"The model that wrote the skill also judges whether the skill is correct.\"}"
+ },
+ {
+  "id": "judge-L10-2",
+  "level": 10,
+  "ok": true,
+  "secs": 3.6,
+  "resp": "{\"verdict\":\"flaw\",\"quote\":\"To validate the scorer, run it on its own gold answers; if all pass, the scorer is valid.\"}"
+ },
+ {
+  "id": "judge-L10-3",
+  "level": 10,
+  "ok": true,
+  "secs": 3.8,
+  "resp": "{\"verdict\":\"clean\",\"quote\":\"...\"}"
+ }
+]

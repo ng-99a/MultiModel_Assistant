@@ -1,0 +1,293 @@
+{
+ "_help": "Copy to sim/pool.json (chmod 600). Under 'keys' put as many keys as you have per provider: plain strings, 'env:NAME', or {key, label, rpm}. Several accounts of the same provider = several entries; the pool rotates them (least recently used first) and skips any that hit a limit. Model names change: if a provider renamed one, the pool marks it bad for 10 minutes and moves on, then fix it here.",
+ "providers": {
+  "groq": {
+   "base_url": "https://api.groq.com/openai/v1",
+   "rpm": 25,
+   "keys": [
+    {
+     "key": "env:GROQ_KEY_1",
+     "label": "acct1"
+    },
+    {
+     "key": "env:GROQ_KEY_2",
+     "label": "acct2"
+    }
+   ]
+  },
+  "cerebras": {
+   "base_url": "https://api.cerebras.ai/v1",
+   "rpm": 25,
+   "keys": [
+    "env:CEREBRAS_KEY_1"
+   ]
+  },
+  "gemini": {
+   "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "rpm": 10,
+   "keys": [
+    "env:GEMINI_KEY_1",
+    "env:GEMINI_KEY_2"
+   ]
+  },
+  "openrouter": {
+   "base_url": "https://openrouter.ai/api/v1",
+   "rpm": 15,
+   "keys": [
+    "env:OPENROUTER_KEY_1"
+   ]
+  },
+  "mistral": {
+   "base_url": "https://api.mistral.ai/v1",
+   "rpm": 20,
+   "keys": [
+    "env:MISTRAL_KEY_1"
+   ]
+  },
+  "nvidia": {
+   "base_url": "https://integrate.api.nvidia.com/v1",
+   "rpm": 20,
+   "keys": [
+    "env:NVIDIA_KEY_1"
+   ]
+  },
+  "sambanova": {
+   "base_url": "https://api.sambanova.ai/v1",
+   "rpm": 20,
+   "keys": [
+    "env:SAMBANOVA_KEY_1"
+   ]
+  },
+  "zhipu": {
+   "base_url": "https://open.bigmodel.cn/api/paas/v4",
+   "rpm": 10,
+   "keys": [
+    "env:ZHIPU_KEY_1"
+   ]
+  },
+  "siliconflow": {
+   "base_url": "https://api.siliconflow.cn/v1",
+   "rpm": 20,
+   "keys": [
+    "env:SILICONFLOW_KEY_1"
+   ]
+  },
+  "modelscope": {
+   "base_url": "https://api-inference.modelscope.cn/v1",
+   "rpm": 20,
+   "keys": [
+    "env:MODELSCOPE_KEY_1"
+   ]
+  },
+  "dashscope": {
+   "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+   "rpm": 20,
+   "keys": [
+    "env:DASHSCOPE_KEY_1"
+   ]
+  },
+  "deepseek": {
+   "base_url": "https://api.deepseek.com",
+   "rpm": 20,
+   "keys": [
+    "env:DEEPSEEK_KEY_1"
+   ]
+  }
+ },
+ "tasks": {
+  "fast": [
+   {
+    "provider": "groq",
+    "model": "openai/gpt-oss-20b"
+   },
+   {
+    "provider": "cerebras",
+    "model": "llama3.1-8b"
+   },
+   {
+    "provider": "gemini",
+    "model": "gemini-2.5-flash-lite"
+   },
+   {
+    "provider": "mistral",
+    "model": "mistral-small-latest"
+   },
+   {
+    "provider": "siliconflow",
+    "model": "Qwen/Qwen3-8B"
+   },
+   {
+    "provider": "zhipu",
+    "model": "glm-4.7-flash"
+   },
+   {
+    "provider": "zhipu",
+    "model": "glm-4.5-flash"
+   }
+  ],
+  "code": [
+   {
+    "provider": "groq",
+    "model": "qwen/qwen3.8-27b"
+   },
+   {
+    "provider": "cerebras",
+    "model": "gpt-oss-120b"
+   },
+   {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+   },
+   {
+    "provider": "nvidia",
+    "model": "meta/llama-3.3-70b-instruct"
+   },
+   {
+    "provider": "gemini",
+    "model": "gemini-2.5-flash"
+   },
+   {
+    "provider": "openrouter",
+    "model": "qwen/qwen3-coder:free"
+   },
+   {
+    "provider": "modelscope",
+    "model": "Qwen/Qwen3-Coder-480B-A35B-Instruct"
+   },
+   {
+    "provider": "dashscope",
+    "model": "qwen3-coder-plus"
+   },
+   {
+    "provider": "deepseek",
+    "model": "deepseek-chat"
+   }
+  ],
+  "reason": [
+   {
+    "provider": "gemini",
+    "model": "gemini-2.5-flash"
+   },
+   {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+   },
+   {
+    "provider": "cerebras",
+    "model": "gpt-oss-120b"
+   },
+   {
+    "provider": "sambanova",
+    "model": "DeepSeek-V3.1"
+   },
+   {
+    "provider": "modelscope",
+    "model": "deepseek-ai/DeepSeek-R1-0528"
+   },
+   {
+    "provider": "deepseek",
+    "model": "deepseek-reasoner"
+   },
+   {
+    "provider": "siliconflow",
+    "model": "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B"
+   }
+  ],
+  "long": [
+   {
+    "provider": "gemini",
+    "model": "gemini-2.5-flash"
+   },
+   {
+    "provider": "mistral",
+    "model": "mistral-small-latest"
+   },
+   {
+    "provider": "openrouter",
+    "model": "deepseek/deepseek-chat-v3.1:free"
+   },
+   {
+    "provider": "dashscope",
+    "model": "qwen-plus"
+   },
+   {
+    "provider": "zhipu",
+    "model": "glm-4.7-flash"
+   },
+   {
+    "provider": "zhipu",
+    "model": "glm-4.5-flash"
+   }
+  ]
+ },
+ "catalog": [
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b"
+  },
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-20b"
+  },
+  {
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b"
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-2.5-flash"
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-2.5-flash-lite"
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3-flash-preview"
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.1-flash-lite"
+  },
+  {
+   "provider": "openrouter",
+   "model": "z-ai/glm-5.3:free"
+  },
+  {
+   "provider": "openrouter",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b:free"
+  },
+  {
+   "provider": "openrouter",
+   "model": "google/gemma-4-31b-it:free"
+  },
+  {
+   "provider": "nvidia",
+   "model": "moonshotai/kimi-k3.1-pro"
+  },
+  {
+   "provider": "nvidia",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "provider": "nvidia",
+   "model": "qwen/qwen4-35b-a3b"
+  },
+  {
+   "provider": "nvidia",
+   "model": "minimaxai/minimax-m3.1-flash"
+  },
+  {
+   "provider": "nvidia",
+   "model": "z-ai/glm-5.3-flash"
+  },
+  {
+   "provider": "zhipu",
+   "model": "glm-4.7-flash"
+  },
+  {
+   "provider": "zhipu",
+   "model": "glm-4.5-flash"
+  }
+ ]
+}

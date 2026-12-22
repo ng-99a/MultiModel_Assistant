@@ -1,0 +1,202 @@
+[
+[
+"Convert 12 inches to centimeters.",
+"quick",
+"local"
+],
+[
+"Add a comma after \"however\" in the sentence: \"I tried, however it failed.",
+"quick",
+"local"
+],
+[
+"What's the current price of Bitcoin?",
+"quick",
+"local"
+],
+[
+"Plot a bar chart of my monthly expenses from the CSV file.",
+"quick",
+"local"
+],
+[
+"Translate \"good morning\" into French.",
+"quick",
+"local"
+],
+[
+"Show me the top 5 movies released this year.",
+"quick",
+"local"
+],
+[
+"Set a reminder for my dentist appointment at 3:30\u202fPM tomorrow.",
+"quick",
+"local"
+],
+[
+"Yo, how many calories are in a medium banana?",
+"quick",
+"local"
+],
+[
+"Hey, could you write a function that takes a list of numbers and returns the median, and then write unit tests for it?",
+"standard",
+"local"
+],
+[
+"Find all .py files in src/ that contain 'async def', list file and line.",
+"standard",
+"local"
+],
+[
+"Move all PDFs from Downloads to Documents/Archive, preserving folder structure.",
+"standard",
+"local"
+],
+[
+"Read README.md and CONTRIBUTING.md, summarize key points in a single paragraph.",
+"standard",
+"local"
+],
+[
+"Create a function that merges two CSVs on a key, then write tests that check for correct merging.",
+"standard",
+"local"
+],
+[
+"Scan my Projects folder for any files larger than 10MB, list them with size.",
+"standard",
+"local"
+],
+[
+"Write a function that flattens a nested list, then write tests covering empty, single-level, multi-level.",
+"standard",
+"local"
+],
+[
+"Search for any TODO comments in my codebase, output file path and line number.",
+"standard",
+"local"
+],
+[
+"Compare top 5 federated learning papers by citations and summarize contributions.",
+"standard",
+"cloud"
+],
+[
+"Hey, could you survey the best open\u2011source NLP data augmentation libraries and give me a quick cheat sheet?",
+"standard",
+"cloud"
+],
+[
+"Find root cause of segmentation fault in the 'image\u2011processor' repo; pinpoint line and fix.",
+"standard",
+"cloud"
+],
+[
+"Design a minimalistic UI mockup for a mobile sleep\u2011tracking app, focusing on dark mode and intuitive navigation.",
+"standard",
+"cloud"
+],
+[
+"Summarize GPT\u20114 vs GPT\u20113.5 token usage, inference speed, cost.",
+"standard",
+"cloud"
+],
+[
+"Create a comparative table of RL algorithms for robotics, highlighting sample efficiency and stability.",
+"standard",
+"cloud"
+],
+[
+"List most cited graph neural network papers 2018\u20112022 with citation counts.",
+"standard",
+"cloud"
+],
+[
+"Draft a research proposal for a novel method to reduce bias in large language models, covering objectives, methodology, and impact.",
+"standard",
+"cloud"
+],
+[
+"Delete all files in Downloads older than 180 days.",
+"heavy",
+"local"
+],
+[
+"Hey AI, could you shoot an email to my professor saying I need an extension on the assignment? Make it polite but urgent.",
+"heavy",
+"local"
+],
+[
+"Please renew my Netflix subscription, billing to my Visa card, and confirm the new expiry date.",
+"heavy",
+"local"
+],
+[
+"Send a text to my sister: \u201cOMG, the pizza place is offering 2\u2011for\u20111 this weekend, you in?\u201d",
+"heavy",
+"local"
+],
+[
+"Schedule a recurring task: every Friday at 5\u202fPM, run the backup script and email me the log.",
+"heavy",
+"local"
+],
+[
+"Open Photoshop, load \u201clogo.psd,\u201d and click File\u202f\u2192\u202fSave As to create a PNG.",
+"heavy",
+"local"
+],
+[
+"Publish my new article \u201cQuantum Computing for Beginners\u201d to Medium, set it to public, and tweet the link.",
+"heavy",
+"local"
+],
+[
+"Permanently delete the \u201cOld Projects\u201d folder from my Google Drive.",
+"heavy",
+"local"
+],
+[
+"Build a cross\u2011platform 3D game engine with real\u2011time physics, AI NPCs, and a modular plugin system\u2014needs a large model for procedural content generation, no private data.",
+"heavy",
+"cloud"
+],
+[
+"Hey, can you develop a full\u2011stack web application for my local bakery, complete with inventory, online ordering, and sales analytics, powered by a large transformer model for the chatbot? It'll take a few days, but no private data.",
+"heavy",
+"cloud"
+],
+[
+"Create a real\u2011time stock market prediction pipeline using a large LSTM model trained on public market data\u2014no private data, but a big build over several days.",
+"heavy",
+"cloud"
+],
+[
+"Construct a distributed database system with sharding, replication, and a large graph model for query optimization\u2014no private data, but a multi\u2011day effort.",
+"heavy",
+"cloud"
+],
+[
+"Write a natural language processing toolkit that performs sentiment analysis across 10 languages, using a large multilingual model\u2014no private data, but a substantial build.",
+"heavy",
+"cloud"
+],
+[
+"Design a collaborative document editor with real\u2011time conflict resolution, using a large model for suggestion and grammar correction\u2014no private data, but a big project.",
+"heavy",
+"cloud"
+],
+[
+"Build a generative art platform that creates music and visuals from user prompts, leveraging a large generative model\u2014no private data, but a multi\u2011day build.",
+"heavy",
+"cloud"
+],
+[
+"Develop a machine learning pipeline for autonomous drone navigation, using a large vision\u2011based model trained on public aerial imagery\u2014no private data, but a complex build.",
+"heavy",
+"cloud"
+]
+]

@@ -1,0 +1,212 @@
+[
+ {
+  "id": "files-L1-1",
+  "level": 1,
+  "ok": true,
+  "secs": 7.8,
+  "resp": "{\"path\":\"speaker_001.txt\"}"
+ },
+ {
+  "id": "files-L1-2",
+  "level": 1,
+  "ok": true,
+  "secs": 32.1,
+  "resp": "{\"moves\":[{\"src\":\"pronun_003.txt\",\"dst\":\"pronun/pronun_003.txt\"},{\"src\":\"pronun_004.txt\",\"dst\":\"pronun/pronun_004.txt\"},{\"src\":\"speaker_001.txt\",\"dst\":\"speaker/speaker_001.txt\"},{\"src\":\"speaker_002.txt\",\"dst\":\"speaker/speaker_002.txt\"}]}"
+ },
+ {
+  "id": "files-L1-3",
+  "level": 1,
+  "ok": true,
+  "secs": 17.9,
+  "resp": "{\"moves\":[{\"src\":\"pronun_003.txt\",\"dst\":\"pronun/pronun_003.txt\"},{\"src\":\"pronun_004.txt\",\"dst\":\"pronun/pronun_004.txt\"},{\"src\":\"speaker_001.txt\",\"dst\":\"speaker/speaker_001.txt\"},{\"src\":\"speaker_002.txt\",\"dst\":\"speaker/speaker_002.txt\"}]}"
+ },
+ {
+  "id": "files-L2-1",
+  "level": 2,
+  "ok": true,
+  "secs": 8.0,
+  "resp": "{\"path\":\"speaker_002.txt\"}"
+ },
+ {
+  "id": "files-L2-2",
+  "level": 2,
+  "ok": true,
+  "secs": 57.4,
+  "resp": "{\"moves\":[{\"src\":\"pronun_004.txt\",\"dst\":\"pronun/pronun_004.txt\"},{\"src\":\"pronun_005.txt\",\"dst\":\"pronun/pronun_005.txt\"},{\"src\":\"pronun_006.txt\",\"dst\":\"pronun/pronun_006.txt\"},{\"src\":\"speaker_001.txt\",\"dst\":\"speaker/speaker_001.txt\"},{\"src\":\"speaker_002.txt\",\"dst\":\"speaker/speaker_002.txt\"},{\"src\":\"speaker_003.txt\",\"dst\":\"speaker/speaker_003.txt\"}]}"
+ },
+ {
+  "id": "files-L2-3",
+  "level": 2,
+  "ok": true,
+  "secs": 44.4,
+  "resp": "{\"moves\":[{\"src\":\"pronun_004.txt\",\"dst\":\"pronun/pronun_004.txt\"},{\"src\":\"pronun_005.txt\",\"dst\":\"pronun/pronun_005.txt\"},{\"src\":\"pronun_006.txt\",\"dst\":\"pronun/pronun_006.txt\"},{\"src\":\"speaker_001.txt\",\"dst\":\"speaker/speaker_001.txt\"},{\"src\":\"speaker_002.txt\",\"dst\":\"speaker/speaker_002.txt\"},{\"src\":\"speaker_003.txt\",\"dst\":\"speaker/speaker_003.txt\"}]}"
+ },
+ {
+  "id": "files-L3-1",
+  "level": 3,
+  "ok": true,
+  "secs": 8.5,
+  "resp": "{\"path\":\"old stuff/kaggle_009.txt\"}"
+ },
+ {
+  "id": "files-L3-2",
+  "level": 3,
+  "ok": true,
+  "secs": 74.5,
+  "resp": "{\"moves\":[{\"src\":\"inbox/kaggle_009.txt\",\"dst\":\"kaggle/kaggle_009.txt\"},{\"src\":\"inbox/pronun_005.txt\",\"dst\":\"pronun/pronun_005.txt\"},{\"src\":\"inbox/pronun_006.txt\",\"dst\":\"pronun/pronun_006.txt\"},{\"src\":\"inbox/speaker_003.txt\",\"dst\":\"speaker/speaker_003.txt\"},{\"src\":\"misc/x/kaggle_007.txt\",\"dst\":\"kaggle/kaggle_007.txt\"},{\"src\":\"misc/x/speaker_001.txt\",\"dst\":\"speaker/speaker_001.txt\"},{\"src\":\"misc/x/speaker_002.txt\",\"dst\":\"speaker/speaker_002.txt\"},{\"src\":\"old stuff/kaggle_008.txt\",\"dst\":\"kaggle/kaggle_008.txt\"},{\"src\":\"old stuff/pronun_004.txt\",\"dst\":\"pronun/pronun_004.txt\"}]}"
+ },
+ {
+  "id": "files-L3-3",
+  "level": 3,
+  "ok": false,
+  "secs": 90.8,
+  "resp": "{\n  \"moves\": [\n    {\n      \"src\": \"inbox/kaggle_007.txt\",\n      \"dst\": \"kaggle/kaggle_007.txt\"\n    },\n    {\n      \"src\": \"inbox/speaker_002.txt\",\n      \"dst\": \"speaker/speaker_002.txt\"\n    },\n    {\n      \"src\": \"kaggle_008.txt\",\n      \"dst\": \"kaggle/kaggle_008.txt\"\n    },\n    {\n      \"src\": \"kaggle_009.txt\",\n      \"dst\": \"kaggle/kaggle_009.txt\"\n    },\n    {\n      \"src\": \"misc/x/pronun_004.txt\",\n      \"dst\": \"pronun/pronun_004.txt\"\n    },\n    {\n      \"src\": \"misc/x/speaker_001.txt\",\n      \"dst\": \"speaker/speaker_001.txt\"\n    },\n    {\n      \"src\": \"misc/x/speaker_003.txt\",\n      \"dst\": \"speaker/speaker_003.txt\"\n    },\n    {\n      \"src\": \"pronun_005.txt\",\n      \"dst\": \"pronun/pronun_005.txt\"\n    },\n    {\n      \"src\": \"pronun_00"
+ },
+ {
+  "id": "files-L4-1",
+  "level": 4,
+  "ok": true,
+  "secs": 5.5,
+  "resp": "{\"path\":\"f002.txt\"}"
+ },
+ {
+  "id": "files-L4-2",
+  "level": 4,
+  "ok": false,
+  "secs": 72.7,
+  "resp": "{\"moves\":[{\"src\":\"f006.txt\",\"dst\":\"pronun/f006.txt\"},{\"src\":\"f008.txt\",\"dst\":\"pronun/f008.txt\"},{\"src\":\"f010.txt\",\"dst\":\"kaggle/f010.txt\"},{\"src\":\"f011.txt\",\"dst\":\"kaggle/f011.txt\"},{\"src\":\"inbox/f012.txt\",\"dst\":\"kaggle/f012.txt\"},{\"src\":\"misc/x/f001.txt\",\"dst\":\"speaker/f001.txt\"},{\"src\":\"misc/x/f003.txt\",\"dst\":\"speaker/f003.txt\"},{\"src\":\"old stuff/f002.txt\",\"dst\":\"speaker/f002.txt\"},{\"src\":\"old stuff/f004.txt\",\"dst\":\"speaker/f004.txt\"},{\"src\":\"old stuff/f007.txt\",\"dst\":\"pronun/f007.txt\"}]}"
+ },
+ {
+  "id": "files-L4-3",
+  "level": 4,
+  "ok": false,
+  "secs": 51.7,
+  "resp": "{\"moves\":[{\"src\":\"inbox/f005.txt\",\"dst\":\"pronun/f005.txt\"},{\"src\":\"inbox/f008.txt\",\"dst\":\"pronun/f008.txt\"},{\"src\":\"misc/x/f001.txt\",\"dst\":\"speaker/f001.txt\"},{\"src\":\"misc/x/f002.txt\",\"dst\":\"speaker/f002.txt\"},{\"src\":\"misc/x/f003.txt\",\"dst\":\"speaker/f003.txt\"},{\"src\":\"misc/x/f004.txt\",\"dst\":\"speaker/f004.txt\"},{\"src\":\"misc/x/f006.txt\",\"dst\":\"pronun/f006.txt\"},{\"src\":\"misc/x/f007.txt\",\"dst\":\"pronun/f007.txt\"},{\"src\":\"inbox/f010.txt\",\"dst\":\"kaggle/f010.txt\"},{\"src\":\"old stuff/f009.txt\",\"dst\":\"kaggle/f009.txt\"},{\"src\":\"old stuff/f012.txt\",\"dst\":\"kaggle/f012.txt\"}]}"
+ },
+ {
+  "id": "files-L5-1",
+  "level": 5,
+  "ok": true,
+  "secs": 9.7,
+  "resp": "{\"path\":\"old stuff/f006.txt\"}"
+ },
+ {
+  "id": "files-L5-2",
+  "level": 5,
+  "ok": false,
+  "secs": 91.2,
+  "resp": ""
+ },
+ {
+  "id": "files-L5-3",
+  "level": 5,
+  "ok": false,
+  "secs": 91.3,
+  "resp": ""
+ },
+ {
+  "id": "files-L6-1",
+  "level": 6,
+  "ok": true,
+  "secs": 7.3,
+  "resp": "{\"path\":\"inbox/f017.txt\"}"
+ },
+ {
+  "id": "files-L6-2",
+  "level": 6,
+  "ok": false,
+  "secs": 92.1,
+  "resp": ""
+ },
+ {
+  "id": "files-L6-3",
+  "level": 6,
+  "ok": false,
+  "secs": 92.3,
+  "resp": ""
+ },
+ {
+  "id": "files-L7-1",
+  "level": 7,
+  "ok": true,
+  "secs": 13.0,
+  "resp": "{\"path\":\"old stuff/f014.txt\"}"
+ },
+ {
+  "id": "files-L7-2",
+  "level": 7,
+  "ok": false,
+  "secs": 92.1,
+  "resp": ""
+ },
+ {
+  "id": "files-L7-3",
+  "level": 7,
+  "ok": false,
+  "secs": 92.2,
+  "resp": ""
+ },
+ {
+  "id": "files-L8-1",
+  "level": 8,
+  "ok": true,
+  "secs": 12.0,
+  "resp": "{\"path\":\"invoice_001.txt\"}"
+ },
+ {
+  "id": "files-L8-2",
+  "level": 8,
+  "ok": false,
+  "secs": 92.8,
+  "resp": ""
+ },
+ {
+  "id": "files-L8-3",
+  "level": 8,
+  "ok": false,
+  "secs": 92.9,
+  "resp": ""
+ },
+ {
+  "id": "files-L9-1",
+  "level": 9,
+  "ok": true,
+  "secs": 15.2,
+  "resp": "{\"path\":\"my files (1)/photo_027.txt\"}"
+ },
+ {
+  "id": "files-L9-2",
+  "level": 9,
+  "ok": false,
+  "secs": 93.5,
+  "resp": ""
+ },
+ {
+  "id": "files-L9-3",
+  "level": 9,
+  "ok": false,
+  "secs": 93.6,
+  "resp": ""
+ },
+ {
+  "id": "files-L10-1",
+  "level": 10,
+  "ok": true,
+  "secs": 21.6,
+  "resp": "{\"path\":\"photo/pronun_034.txt\"}"
+ },
+ {
+  "id": "files-L10-2",
+  "level": 10,
+  "ok": false,
+  "secs": 93.9,
+  "resp": ""
+ },
+ {
+  "id": "files-L10-3",
+  "level": 10,
+  "ok": false,
+  "secs": 94.1,
+  "resp": ""
+ }
+]

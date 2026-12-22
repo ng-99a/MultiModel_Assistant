@@ -1,0 +1,41 @@
+code-L1-1          PASS 0.6s
+code-L1-2          PASS 0.3s
+code-L1-3          PASS 0.4s
+code-L2-1          PASS 0.7s
+code-L2-2          PASS 0.5s
+code-L2-3          PASS 1.1s
+code-L3-1          fail 1.2s
+code-L3-2          PASS 0.7s
+code-L3-3          fail 0.7s
+code-L4-1          PASS 0.7s
+code-L4-2          PASS 0.9s
+code-L4-3          PASS 1.7s
+code-L5-1          fail 1.0s
+code-L5-2          PASS 1.9s
+code-L5-3          PASS 2.5s
+code-L6-1          PASS 2.9s
+code-L6-2          fail 12.9s
+code-L6-3          fail 3.2s
+code-L7-1          fail 10.6s
+code-L7-2          PASS 3.8s
+code-L7-3          PASS 1.2s
+code-L8-1          fail 2.6s
+code-L8-2          fail 2.4s
+code-L8-3          fail 14.6s
+code-L9-1          PASS 2.2s
+code-L9-2          PASS 1.8s
+code-L9-3          fail 3.8s
+code-L10-1         fail 89.7s
+code-L10-2         fail 1.7s
+code-L10-3         fail 6.9s
+L1: 3/3
+L2: 3/3
+L3: 1/3
+L4: 3/3
+L5: 2/3
+L6: 1/3
+L7: 2/3
+L8: 0/3
+L9: 2/3
+L10: 0/3
+TOTAL 17/30

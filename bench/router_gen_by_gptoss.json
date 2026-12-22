@@ -1,0 +1,242 @@
+[
+[
+"What's the capital of Canada?",
+"quick",
+"local"
+],
+[
+"Convert 10 pounds to kilograms.",
+"quick",
+"local"
+],
+[
+"Show me the calendar for next week.",
+"quick",
+"local"
+],
+[
+"Add a reminder to call Mom at 6\u202fPM.",
+"quick",
+"local"
+],
+[
+"Change the background color to light blue.",
+"quick",
+"local"
+],
+[
+"What time is it in Tokyo right now?",
+"quick",
+"local"
+],
+[
+"Translate \"Good morning\" to Spanish.",
+"quick",
+"local"
+],
+[
+"Set the thermostat to 72\u00b0F.",
+"quick",
+"local"
+],
+[
+"Write a Python function that takes a list of integers and returns the median, then add a unit test that checks it works for odd and even length lists.",
+"standard",
+"local"
+],
+[
+"I have three JSON files in the data folder; could you load them, extract the \u201cname\u201d field from each, and give me a combined list?",
+"standard",
+"local"
+],
+[
+"Find all .py files in the src directory that contain the word \u201cTODO\u201d, move them to a new folder called \u201ctodo_files\u201d, and list how many were moved.",
+"standard",
+"local"
+],
+[
+"Create a function that flattens a nested list of arbitrary depth, and write a test that verifies it works on a deeply nested example.",
+"standard",
+"local"
+],
+[
+"Read the README.md and the CONTRIBUTING.md in my repository, summarize the key contributions guidelines, and highlight any differences.",
+"standard",
+"local"
+],
+[
+"I need a script that scans the logs folder for files larger than 5\u202fMB, compresses them into a zip, and moves the zip to an archive folder.",
+"standard",
+"local"
+],
+[
+"Write a function that merges two dictionaries, preferring values from the second dict when keys overlap, and include a test that checks this behavior.",
+"standard",
+"local"
+],
+[
+"Search my project for any files ending with .tmp, delete them, and create a log file listing the names of the deleted files.",
+"standard",
+"local"
+],
+[
+"Could you compare the experimental results of the 2019 and 2021 studies on neural style transfer, including their citation counts and key differences in methodology?",
+"standard",
+"cloud"
+],
+[
+"Survey the current state-of-the-art tools for automated code review in Python and suggest which would be most suitable for a medium-sized team.",
+"standard",
+"cloud"
+],
+[
+"Identify the root cause of the segmentation fault in the open-source project \u201clibfoo\u201d version 2.3.1 on GitHub, and explain how to fix it.",
+"standard",
+"cloud"
+],
+[
+"Summarize the main contributions of the 2017 paper on federated learning and list all papers that have cited it up to now.",
+"standard",
+"cloud"
+],
+[
+"What are the pros and cons of using TensorFlow versus PyTorch for building a real-time object detection system?",
+"standard",
+"cloud"
+],
+[
+"Find the most frequently used open-source libraries for data visualization in R, and compare their performance on large datasets.",
+"standard",
+"cloud"
+],
+[
+"Explain why the \u201cawesome-ml\u201d repository has a high number of forks but low issue activity, and propose ways to increase community engagement.",
+"standard",
+"cloud"
+],
+[
+"Compare the architectures of the 2020 and 2022 transformer models for language translation, including their parameter counts and reported BLEU scores.",
+"standard",
+"cloud"
+],
+[
+"Could you fine-tune the DistilBERT base on my customer support logs on the server?",
+"standard",
+"train"
+],
+[
+"I need to distil the GPT\u20113.5 model into a smaller version for deployment on our edge device; can you run it on the server?",
+"standard",
+"train"
+],
+[
+"Please fine\u2011tune the RoBERTa small model with my legal documents dataset on the server.",
+"standard",
+"train"
+],
+[
+"Run a distillation of the T5\u2011small model using my recipe dataset on the server.",
+"standard",
+"train"
+],
+[
+"I want to fine\u2011tune a tiny transformer on the server using my chat logs; can you set that up?",
+"standard",
+"train"
+],
+[
+"Could you distil the BERT base into a 4\u2011layer version on the server using my training data?",
+"standard",
+"train"
+],
+[
+"Fine\u2011tune the ALBERT tiny model on the server with my medical notes.",
+"standard",
+"train"
+],
+[
+"Please distil the GPT\u20112 small model on the server using my news articles.",
+"standard",
+"train"
+],
+[
+"Send an email to Sarah with the quarterly financials attached and CC me.",
+"heavy",
+"local"
+],
+[
+"Delete all files in the \u201cArchive\u201d folder that are older than five years.",
+"heavy",
+"local"
+],
+[
+"Subscribe me to the Pro plan for the design software and confirm the payment.",
+"heavy",
+"local"
+],
+[
+"Publish the new product announcement to the company intranet and notify all departments.",
+"heavy",
+"local"
+],
+[
+"Click the \u201cAccept\u201d button in the latest update of the project management app.",
+"heavy",
+"local"
+],
+[
+"Schedule a recurring meeting with the marketing team every Friday at 10\u202fam for the next six months.",
+"heavy",
+"local"
+],
+[
+"Cancel my subscription to the online news service and remove my payment method.",
+"heavy",
+"local"
+],
+[
+"Upload the final version of the whitepaper to the shared drive and send a notification to the research team.",
+"heavy",
+"local"
+],
+[
+"Help me design a comprehensive marketing strategy for launching a new line of smart home devices over the next six months, including market research, competitor analysis, branding, pricing, distribution channels, and a detailed timeline.",
+"heavy",
+"cloud"
+],
+[
+"Create a full curriculum for a 12\u2011week online course on advanced data science, covering theory, hands\u2011on projects, assessments, student engagement strategies, and a grading rubric.",
+"heavy",
+"cloud"
+],
+[
+"Plan a multi\u2011city road trip itinerary for a family of four, including accommodation, activities, budget, travel times, safety considerations, and a backup plan for inclement weather.",
+"heavy",
+"cloud"
+],
+[
+"Develop a detailed business plan for a startup that offers eco\u2011friendly packaging solutions, covering market analysis, product design, manufacturing, supply chain, marketing, financial projections, and risk assessment.",
+"heavy",
+"cloud"
+],
+[
+"Generate a complete content calendar and editorial strategy for a lifestyle blog over the next year, including topic ideation, SEO optimization, publishing schedule, and social media promotion.",
+"heavy",
+"cloud"
+],
+[
+"Draft a comprehensive policy framework for a municipal government to implement a city\u2011wide electric vehicle charging network, covering infrastructure, funding, partnerships, regulations, and community outreach.",
+"heavy",
+"cloud"
+],
+[
+"Create a full training program for new employees in a tech company, including onboarding modules, technical skill development, company culture, mentorship, and performance evaluation.",
+"heavy",
+"cloud"
+],
+[
+"Design a detailed research proposal for a grant application to study the effects of climate change on coastal ecosystems, including objectives, methodology, expected outcomes, budget, and timeline.",
+"heavy",
+"cloud"
+]
+]

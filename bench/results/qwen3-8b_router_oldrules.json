@@ -1,0 +1,212 @@
+[
+ {
+  "id": "router-L1-1",
+  "level": 1,
+  "ok": true,
+  "secs": 11.9,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L1-2",
+  "level": 1,
+  "ok": true,
+  "secs": 5.4,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L1-3",
+  "level": 1,
+  "ok": true,
+  "secs": 4.6,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L2-1",
+  "level": 2,
+  "ok": true,
+  "secs": 5.2,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L2-2",
+  "level": 2,
+  "ok": true,
+  "secs": 14.6,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L2-3",
+  "level": 2,
+  "ok": true,
+  "secs": 6.9,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L3-1",
+  "level": 3,
+  "ok": false,
+  "secs": 5.4,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L3-2",
+  "level": 3,
+  "ok": false,
+  "secs": 7.0,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L3-3",
+  "level": 3,
+  "ok": false,
+  "secs": 18.2,
+  "resp": "{\"lane\":\"standard\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L4-1",
+  "level": 4,
+  "ok": false,
+  "secs": 13.5,
+  "resp": "{\"lane\":\"quick\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L4-2",
+  "level": 4,
+  "ok": true,
+  "secs": 8.8,
+  "resp": "{\"lane\":\"standard\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L4-3",
+  "level": 4,
+  "ok": false,
+  "secs": 17.6,
+  "resp": "{\"lane\":\"standard\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L5-1",
+  "level": 5,
+  "ok": false,
+  "secs": 10.9,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L5-2",
+  "level": 5,
+  "ok": true,
+  "secs": 18.7,
+  "resp": "{\"lane\":\"standard\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L5-3",
+  "level": 5,
+  "ok": true,
+  "secs": 6.8,
+  "resp": "{\"lane\":\"standard\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L6-1",
+  "level": 6,
+  "ok": false,
+  "secs": 26.6,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L6-2",
+  "level": 6,
+  "ok": false,
+  "secs": 18.5,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L6-3",
+  "level": 6,
+  "ok": false,
+  "secs": 29.4,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"cloud\"}"
+ },
+ {
+  "id": "router-L7-1",
+  "level": 7,
+  "ok": true,
+  "secs": 5.1,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L7-2",
+  "level": 7,
+  "ok": false,
+  "secs": 5.0,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"train\"}"
+ },
+ {
+  "id": "router-L7-3",
+  "level": 7,
+  "ok": false,
+  "secs": 4.6,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"train\"}"
+ },
+ {
+  "id": "router-L8-1",
+  "level": 8,
+  "ok": false,
+  "secs": 17.9,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L8-2",
+  "level": 8,
+  "ok": true,
+  "secs": 10.0,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L8-3",
+  "level": 8,
+  "ok": false,
+  "secs": 13.7,
+  "resp": "{\"lane\":\"standard\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L9-1",
+  "level": 9,
+  "ok": false,
+  "secs": 5.2,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L9-2",
+  "level": 9,
+  "ok": true,
+  "secs": 4.5,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L9-3",
+  "level": 9,
+  "ok": false,
+  "secs": 9.3,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L10-1",
+  "level": 10,
+  "ok": true,
+  "secs": 8.6,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"local\"}"
+ },
+ {
+  "id": "router-L10-2",
+  "level": 10,
+  "ok": true,
+  "secs": 10.5,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"train\"}"
+ },
+ {
+  "id": "router-L10-3",
+  "level": 10,
+  "ok": false,
+  "secs": 23.9,
+  "resp": "{\"lane\":\"heavy\",\"route\":\"cloud\"}"
+ }
+]
