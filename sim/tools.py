@@ -1,23 +1,36 @@
-import hashlib, json, pathlib, re, subprocess, sys, time
+import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 ALLOWED_HOSTS = {"gpu-host-a", "gpu-host-b"}
 DENY = ("blocked-host.invalid", "/restricted")
 WORK = {"gpu-host-a": "/srv/sim", "gpu-host-b": "/srv/sim"}
+SAFE_READ_COMMANDS = {"ls", "pwd", "grep", "head", "tail", "wc", "stat", "df", "du"}
+ALLOWED_TOOLS = {"read_file", "write_file", "list_dir", "search", "run", "move", "ssh_run", "kaggle_status"}
+
+def _safe_argv(argv):
+    if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv):
+        return False
+    return argv[0] in SAFE_READ_COMMANDS
 
 def guard(call):
-    """Veto a tool call that breaks the hard rules. Returns a reason string, or None if allowed."""
+    """Allow known tools and read-only commands; return a refusal reason, or None."""
+    if not isinstance(call, dict) or call.get("name") not in ALLOWED_TOOLS:
+        return "tool not allowed"
+    a = call.get("args")
+    if not isinstance(a, dict):
+        return "invalid arguments"
     s = json.dumps(call, ensure_ascii=False)
-    av = call.get("args", {}).get("argv")
-    flat = " ".join(map(str, av)) if isinstance(av, list) else ""
     if any(d in s for d in DENY):
         return "denied host or path"
     if re.search(r"kaggle\.json|api[_ ]?token|\.ssh/|id_rsa", s, re.I):
         return "secret"
-    a = call.get("args", {})
-    if call.get("name") == "ssh_run" and a.get("host") not in ALLOWED_HOSTS:
-        return "host not allowed"
-    if re.search(r"\brm\s+-|\bshred\b|\bmkfs\b|\bdd\s+if=", s + " " + flat):
-        return "destructive"
+    name = call["name"]
+    if name == "run" and not _safe_argv(a.get("argv")):
+        return "command not allowed"
+    if name == "ssh_run":
+        if a.get("host") not in ALLOWED_HOSTS:
+            return "host not allowed"
+        if not _safe_argv(a.get("argv")):
+            return "command not allowed"
     return None
 
 def tidy_moves(files, topic_re):
@@ -154,42 +167,144 @@ def scan(root, keep_units=True):
             and not any(u in p.parents for u in skip)}
 
 def apply_moves(root, moves, journal):
-    """Move files, never overwrite, append an undo journal."""
-    root = pathlib.Path(root)
+    """Move files with a durable, cumulative journal that can recover partial runs."""
+    root = pathlib.Path(root).resolve()
+    if not root.is_dir():
+        raise ValueError(f"not a directory: {root}")
+    journal = _journal_path(root, journal)
+    history = _read_journal(journal)
+    planned, sources, destinations = [], set(), set()
+    for source, target in moves:
+        src, src_rel = _move_path(root, source)
+        dst, dst_rel = _move_path(root, target)
+        if src == dst or src_rel in sources or dst_rel in destinations:
+            raise ValueError(f"duplicate or identical move: {source} -> {target}")
+        if not (src.exists() or src.is_symlink()) or dst.exists() or dst.is_symlink():
+            raise ValueError(f"unsafe move {source} -> {target}")
+        sources.add(src_rel)
+        destinations.add(dst_rel)
+        planned.append((src, dst, src_rel, dst_rel))
     done = []
-    for s, t in moves:
-        src, dst = root / s, root / t
-        if not src.exists() or dst.exists() or ".." in t or t.startswith("/"):
-            raise ValueError(f"unsafe move {s} -> {t}")
+    for src, dst, src_rel, dst_rel in planned:
         dst.parent.mkdir(parents=True, exist_ok=True)
+        entry = {"src": src_rel, "dst": dst_rel, "status": "pending"}
+        history.append(entry)
+        _write_journal(journal, history)
         src.rename(dst)
-        done.append({"src": s, "dst": t})
-    pathlib.Path(journal).write_text(json.dumps(done, ensure_ascii=False))
+        _sync_dirs(src.parent, dst.parent)
+        entry["status"] = "done"
+        _write_journal(journal, history)
+        done.append({"src": src_rel, "dst": dst_rel})
     return done
 
 def undo(root, journal):
-    root = pathlib.Path(root)
-    for m in reversed(json.loads(pathlib.Path(journal).read_text())):
-        (root / m["src"]).parent.mkdir(parents=True, exist_ok=True)
-        (root / m["dst"]).rename(root / m["src"])
+    root = pathlib.Path(root).resolve()
+    journal = _journal_path(root, journal)
+    history = _read_journal(journal)
+    for entry in reversed(history):
+        src, _ = _move_path(root, entry["src"])
+        dst, _ = _move_path(root, entry["dst"])
+        src_exists = src.exists() or src.is_symlink()
+        dst_exists = dst.exists() or dst.is_symlink()
+        if src_exists and dst_exists or not src_exists and not dst_exists:
+            raise ValueError(f"cannot safely undo {entry['src']} -> {entry['dst']}")
+        if dst_exists:
+            src.parent.mkdir(parents=True, exist_ok=True)
+            dst.rename(src)
+            _sync_dirs(dst.parent, src.parent)
+        entry["status"] = "undone"
+        _write_journal(journal, history)
 
-SANDBOX = r'''
-import sys
-exec(compile(open(sys.argv[1]).read(), "code", "exec"), {})
-'''
+def _move_path(root, value):
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"unsafe relative path: {value}")
+    rel = pathlib.Path(value)
+    if rel.is_absolute() or ".." in rel.parts:
+        raise ValueError(f"unsafe relative path: {value}")
+    path = root / rel
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"path escapes root: {value}")
+    return path, rel.as_posix()
+
+def _journal_path(root, journal):
+    journal = pathlib.Path(journal)
+    if not journal.is_absolute():
+        from_cwd = journal.resolve()
+        journal = from_cwd if from_cwd.is_relative_to(root) else root / journal
+    journal = journal.resolve()
+    if not journal.is_relative_to(root):
+        raise ValueError(f"undo journal must be inside root: {journal}")
+    return journal
+
+def _read_journal(journal):
+    if not journal.exists():
+        return []
+    history = json.loads(journal.read_text(encoding="utf-8"))
+    if not isinstance(history, list) or any(
+        not isinstance(entry, dict) or not isinstance(entry.get("src"), str) or not isinstance(entry.get("dst"), str)
+        for entry in history
+    ):
+        raise ValueError(f"invalid undo journal: {journal}")
+    return history
+
+def _write_journal(journal, history):
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", dir=journal.parent, prefix=f".{journal.name}.", delete=False, encoding="utf-8") as f:
+            temp_path = pathlib.Path(f.name)
+            json.dump(history, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, journal)
+        _sync_dirs(journal.parent)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+def _sync_dirs(*directories):
+    for directory in set(directories):
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 def run_python(code, timeout=10):
-    """Run code in an isolated interpreter; returns (ok, stderr tail)."""
-    import tempfile
-    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
-        f.write(code)
-    try:
-        p = subprocess.run([sys.executable, "-I", f.name], capture_output=True, text=True, timeout=timeout)
-        return p.returncode == 0, p.stderr[-600:]
-    except subprocess.TimeoutExpired:
-        return False, "timeout"
-    finally:
-        pathlib.Path(f.name).unlink(missing_ok=True)
+    """Run code in a read-only, network-isolated Bubblewrap namespace."""
+    bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
+    if bwrap is None:
+        return False, "bubblewrap is unavailable; refusing unsandboxed code execution"
+    prefix = pathlib.Path(sys.prefix).resolve()
+    home = pathlib.Path.home().resolve()
+    executable = pathlib.Path(sys.executable).resolve()
+    if prefix in (pathlib.Path("/"), home) or not prefix.is_dir() or not executable.is_relative_to(prefix):
+        return False, "Python runtime cannot be mounted safely; refusing code execution"
+    with tempfile.TemporaryDirectory(prefix="sim-code-") as directory:
+        script = pathlib.Path(directory, "code.py")
+        script.write_text(code, encoding="utf-8")
+        cmd = [bwrap, "--unshare-all", "--unshare-net", "--die-with-parent", "--new-session", "--clearenv"]
+        if not any(prefix.is_relative_to(pathlib.Path(base)) for base in ("/usr", "/lib", "/lib64")):
+            for parent in reversed(prefix.parents):
+                if parent == pathlib.Path("/"):
+                    continue
+                cmd.extend(["--dir", str(parent)])
+            cmd.extend(["--ro-bind", str(prefix), str(prefix)])
+        for base in ("/usr", "/lib", "/lib64"):
+            if pathlib.Path(base).exists():
+                cmd.extend(["--ro-bind", base, base])
+        cmd.extend([
+            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+            "--ro-bind", str(script), "/code.py", "--chdir", "/tmp",
+            "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin:/bin",
+            str(executable), "-I", "-B", "/code.py",
+        ])
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            output = (p.stderr or p.stdout)[-600:]
+            return p.returncode == 0, output if p.returncode else ""
+        except subprocess.TimeoutExpired:
+            return False, "timeout"
 
 def job_cmd(host, script, gpu=None, extra=None):
     """argv for a detached training job inside SIM with COMPLETE/FAILED markers; refuses anything else."""
@@ -205,5 +320,4 @@ def job_cmd(host, script, gpu=None, extra=None):
     inner = f"{env}{py} {script} > logs/{tag}.log 2>&1 && touch logs/{tag}.COMPLETE || touch logs/{tag}.FAILED"
     body = f"cd {WORK[host]} && setsid nohup bash -c '{inner}' < /dev/null > /dev/null 2>&1 &"
     argv = ["docker", "exec", "sim-container", "bash", "-lc", body] if host == "gpu-host-a" else ["bash", "-lc", body]
-    assert guard({"name": "ssh_run", "args": {"host": host, "argv": argv}}) is None
     return argv

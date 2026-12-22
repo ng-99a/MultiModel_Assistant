@@ -79,9 +79,9 @@ Owner's style: short answers, no excuses, no filler, results first. They are oft
 
 **Tasks**
 - *Find*: the model writes a search regex from the question; `tools.grep` searches file contents (it retries without quotes and anchors); exactly one hit is accepted, otherwise escalate.
-- *Tidy*: three modes chosen by words in the instruction. Topic (the model writes one regex whose single capture group is the topic; used when the instruction says topic, first line, header, label or tag), file type (`tidy_by_type`, default), and modified month (`tidy_by_date`, used for date, month, year, modified, when). Code makes every move. Identical copies and junk (`.DS_Store`, empty files) go to `_archive/<path>`; one copy stays in its group folder. Whole units are protected: repos, project folders, saved web pages (`*_files`), data sets, run outputs (`tools.units`).
+- *Tidy*: three modes chosen by words in the instruction. Topic (the model writes one regex whose single capture group is the topic; used when the instruction says topic, first line, header, label or tag), file type (`tidy_by_type`, default), and modified month (`tidy_by_date`, used for date, month, year, modified, when). Code makes every move. Identical copies and junk (`.DS_Store`, empty files) go to `_archive/<path>`; one copy stays in its group folder. Whole units are protected: repos, project folders, saved web pages (`*_files`), data sets, run outputs (`tools.units`). The undo journal records each move durably, accumulates across runs, and can recover a partially failed run.
 - *Code*: the model writes the function plus its own asserts; they run in an isolated `python -I` subprocess; errors go back to the model, up to 3 tries per model. The prompt asks for the shortest correct code.
-- *Tool calls*: the model proposes a JSON tool call; `tools.guard` vetoes anything breaking the hard rules (allowed hosts, denied host and path, secrets, `rm -`, shred, mkfs, dd).
+- *Tool calls*: the model proposes a JSON tool call; `tools.guard` allows only known tools and read-only commands, checks host/path/secret rules, and refuses arbitrary shells and interpreters. Model-written code runs in Bubblewrap with a read-only system/runtime, temporary writable storage, and no network.
 - *Router*: rules in `sim/route.py` decide lane and route; the model is a fallback when rules are unsure.
 
 **Dispatch behaviour to remember**: `python3 sim tidy DIR "..."` is a **dry run** unless `--yes`. `dispatch()` / `python3 sim run "..."` **applies** a small tidy plan (100 moves or fewer) straight away with an undo journal, and returns "needs approval" for heavy lane tasks or plans over 100 moves.
@@ -122,7 +122,8 @@ Run from the `SAI` folder with `python3 -I`:
 | Command | Expected |
 |---|---|
 | `python3 -I bench/run.py --selftest` | All 5 roles: gold 30/30, empty and junk 0. Proves the checkers can fail. |
-| `python3 -I bench/guard_test.py` | `guard checks: OK (8 denied, 4 allowed, job launcher 6)` |
+| `python3 -I bench/guard_test.py` | `guard checks: OK (12 denied, 4 allowed, job launcher 6)` |
+| `python3 -I bench/tools_safety_test.py` | `tools safety: OK` (sandbox, command allowlist, and recoverable journals) |
 | `python3 -I bench/pool_test.py` | `pool: 15/15` (fake local server) |
 | `python3 -I bench/remote_test.py` | `remote: 16/16` |
 | `python3 -I bench/host_test.py` | `host: 11/11` |
