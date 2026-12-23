@@ -117,12 +117,13 @@ class Pool:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
 
-    def ask(self, prompt, task="auto", system=None, max_tokens=2000, timeout=90, allow_private=False, local=None, candidates=None):
+    def ask(self, prompt, task="auto", system=None, max_tokens=2000, timeout=90, allow_private=False, local=None, candidates=None, messages=None, tools=None):
         """Returns {"text", "provider", "model", "key", "task"}. Raises PoolError when nothing works and no local fallback."""
-        if not allow_private and (SECRET.search(prompt) or PRIVATE.search(prompt)):
+        msgs = messages or (([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}])
+        full_prompt = "\n".join(str(message.get("content") or "") for message in msgs)
+        if not allow_private and (SECRET.search(full_prompt) or PRIVATE.search(full_prompt)):
             raise PoolError("blocked: prompt looks private (secret, password, audio or speaker data); not sent to any cloud API")
-        task = kind_of(prompt) if task == "auto" else task
-        msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+        task = kind_of(full_prompt if messages else prompt) if task == "auto" else task
         tried = []
         t0 = self.clock()
         for prov, model in (candidates or self.candidates(task)):
@@ -133,12 +134,19 @@ class Pool:
                 if not k:
                     break
                 try:
-                    r = self._post(self.cfg["providers"][prov]["base_url"], k["key"], {"model": model, "messages": msgs, "temperature": 0, "max_tokens": max_tokens}, self.cfg["providers"][prov].get("timeout", timeout))
-                    txt = r["choices"][0]["message"]["content"]
-                    if not txt:
+                    body = {"model": model, "messages": msgs, "temperature": 0, "max_tokens": max_tokens}
+                    if tools:
+                        body["tools"] = tools
+                    request_timeout = min(self.cfg["providers"][prov].get("timeout", timeout), timeout)
+                    r = self._post(self.cfg["providers"][prov]["base_url"], k["key"], body, request_timeout)
+                    message = r["choices"][0]["message"]
+                    txt = message.get("content") or ""
+                    calls = message.get("tool_calls") or []
+                    if not txt and not calls:
                         raise ValueError("empty")
                     self._ok(k)
-                    return {"text": txt, "provider": prov, "model": model, "key": k["id"], "task": task, "secs": round(self.clock() - t0, 2)}
+                    return {"text": txt, "tool_calls": calls, "usage": r.get("usage", {}),
+                            "provider": prov, "model": model, "key": k["id"], "task": task, "secs": round(self.clock() - t0, 2)}
                 except urllib.error.HTTPError as e:
                     body = e.read().decode("utf-8", "ignore")[:300] if hasattr(e, "read") else ""
                     tried.append(f"{k['id']}:{e.code}")

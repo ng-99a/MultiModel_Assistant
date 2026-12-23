@@ -22,6 +22,9 @@ elif cmd == "brain":
 elif cmd == "chat":
     import chat
     sys.exit(chat.main(a[1:]))
+elif cmd == "agent":
+    from agent.cli import main
+    sys.exit(main(a[1:] + (["--yes"] if yes else [])))
 elif cmd == "pool":
     import pool
     if not pool.CFG.exists():

@@ -1,0 +1,500 @@
+"""Repository tools for the local SIM agent."""
+import ast
+import hashlib
+import difflib
+import os
+import pathlib
+import re
+import resource
+import selectors
+import signal
+import shutil
+import tempfile
+import subprocess
+import sys
+import time
+from typing import Any
+
+
+class AgentToolError(ValueError):
+    pass
+
+
+_SECRET_PATH = re.compile(
+    r"(^|/)(\.env(?:\..*)?|pool\.json|credentials?(?:\.[^/]*)?|secrets?(?:\.[^/]*)?|"
+    r"id_rsa|id_ed25519|[^/]*\.(?:pem|key))$",
+    re.I,
+)
+_SECRET_VALUE = re.compile(
+    r"(sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|"
+    r"hf_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|"
+    r"(?i:password)\s*[:=]\s*\S+)",
+    re.I,
+)
+_SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "state", ".sim", ".sim-agent-tmp"}
+_MAX_OUTPUT = 64_000
+_MAX_CHANGE_BYTES = 10_000_000
+
+
+def _set_command_limits(cpu_seconds: int) -> None:
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
+    resource.setrlimit(resource.RLIMIT_AS, (2_000_000_000, 2_000_000_000))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (20_000_000, 20_000_000))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
+
+
+class AgentTools:
+    def __init__(self, root: str | pathlib.Path) -> None:
+        self.root = pathlib.Path(root).resolve(strict=True)
+        if not self.root.is_dir():
+            raise AgentToolError("repository root must be a directory")
+        self.files_changed: set[str] = set()
+
+    def _path(self, value: Any, for_write: bool = False) -> pathlib.Path:
+        if not isinstance(value, str) or not value:
+            raise AgentToolError("path must be a non-empty string")
+        relative = pathlib.Path(value)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise AgentToolError("path must stay inside the repository")
+        normalized = relative.as_posix()
+        if ".git" in relative.parts or "state" in relative.parts or _SECRET_PATH.search(normalized):
+            raise AgentToolError("access to protected paths is denied")
+        candidate = self.root / relative
+        if for_write:
+            current = candidate
+            while current != self.root:
+                if current.is_symlink():
+                    raise AgentToolError("writing through symlinks is denied")
+                current = current.parent
+        target = candidate.resolve(strict=False)
+        if not target.is_relative_to(self.root):
+            raise AgentToolError("path must stay inside the repository")
+        return target
+
+    def read_file(self, path: str, start: int = 1, limit: int = 200) -> str:
+        target = self._path(path)
+        if not target.is_file():
+            raise AgentToolError(f"not a regular file: {path}")
+        if (
+            isinstance(start, bool)
+            or not isinstance(start, int)
+            or isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or start < 1
+            or not 1 <= limit <= 1000
+        ):
+            raise AgentToolError("start must be positive and limit must be between 1 and 1000")
+        if target.stat().st_size > 1_000_000:
+            raise AgentToolError("file exceeds the 1 MB read limit")
+        try:
+            lines = target.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError as exc:
+            raise AgentToolError("binary or non-UTF-8 files cannot be read") from exc
+        return "\n".join(
+            f"{line_number}: {line}"
+            for line_number, line in enumerate(lines[start - 1 : start - 1 + limit], start)
+        )
+
+    def glob(self, pattern: str, limit: int = 200) -> list[str]:
+        if not isinstance(pattern, str) or not pattern:
+            raise AgentToolError("pattern must be a non-empty string")
+        relative = pathlib.PurePosixPath(pattern)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise AgentToolError("glob pattern must stay inside the repository")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise AgentToolError("glob limit must be between 1 and 200")
+        matches = []
+        for candidate in self.root.glob(pattern):
+            try:
+                resolved = candidate.resolve(strict=False)
+                rel = candidate.relative_to(self.root)
+            except (OSError, ValueError):
+                continue
+            if not resolved.is_relative_to(self.root):
+                continue
+            if any(part in {".git", "state"} for part in rel.parts) or _SECRET_PATH.search(rel.as_posix()):
+                continue
+            if candidate.is_file():
+                matches.append(rel.as_posix())
+        return sorted(matches)[:limit]
+
+    def grep(self, pattern: str, path: str = ".", context: int = 0) -> str:
+        if not isinstance(pattern, str) or not pattern:
+            raise AgentToolError("pattern must be a non-empty string")
+        if isinstance(context, bool) or not isinstance(context, int) or not 0 <= context <= 5:
+            raise AgentToolError("context must be between 0 and 5")
+        target = self.root if path == "." else self._path(path)
+        if not target.exists():
+            raise AgentToolError(f"path does not exist: {path}")
+        rg = shutil.which("rg")
+        if rg is None:
+            raise AgentToolError("ripgrep is unavailable; refusing an unbounded fallback search")
+        command = [
+            rg, "--line-number", "--no-heading", "--color=never",
+            "--max-columns=1000", "--max-columns-preview", "--max-count=5", "--max-filesize=1M",
+            "--glob=!**/.git/**", "--glob=!**/state/**", "--glob=!**/pool.json",
+            "--glob=!**/*.pem", "--glob=!**/*.key",
+        ]
+        if context:
+            command.extend(["--context", str(context)])
+        command.extend(["--", pattern, path])
+        try:
+            result = subprocess.run(
+                command,
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise AgentToolError("grep timed out after 10 seconds") from exc
+        if result.returncode not in (0, 1):
+            raise AgentToolError(f"grep failed: {result.stderr.strip()[:300]}")
+        lines = result.stdout.splitlines()
+        capped = lines[:100]
+        safe = [_SECRET_VALUE.sub("[REDACTED]", line) for line in capped]
+        output = "\n".join(safe)
+        if len(lines) > len(capped) or len(output.encode("utf-8")) > 32_000:
+            output = output.encode("utf-8")[:32_000].decode("utf-8", "ignore")
+            output += "\n[grep output truncated]"
+        return output or "no matches"
+
+    def edit_file(self, path: str, old_string: str, new_string: str) -> str:
+        target = self._path(path, for_write=True)
+        if not target.is_file():
+            raise AgentToolError(f"not an existing regular file: {path}")
+        if not isinstance(old_string, str) or not old_string:
+            raise AgentToolError("old_string must be non-empty text")
+        if not isinstance(new_string, str):
+            raise AgentToolError("new_string must be text")
+        if target.stat().st_size > 1_000_000:
+            raise AgentToolError("file exceeds the 1 MB edit limit")
+        try:
+            original = target.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise AgentToolError("binary or non-UTF-8 files cannot be edited") from exc
+        count = original.count(old_string)
+        if count != 1:
+            excerpt = self._nearest_lines(original, old_string)
+            detail = f"old_string must match exactly once; found {count}"
+            if excerpt:
+                detail += f"; nearest lines: {excerpt}"
+            raise AgentToolError(detail)
+        updated = original.replace(old_string, new_string, 1)
+        if target.suffix == ".py":
+            try:
+                ast.parse(updated, filename=path)
+            except SyntaxError as exc:
+                raise AgentToolError(f"edit rejected; Python syntax error at line {exc.lineno}: {exc.msg}") from exc
+        self._atomic_replace(target, updated, target.stat().st_mode)
+        self.files_changed.add(path)
+        return f"updated {path}"
+
+    @staticmethod
+    def _nearest_lines(content: str, old_string: str) -> str:
+        needles = [line.strip() for line in old_string.splitlines() if line.strip()]
+        if not needles:
+            return ""
+        source = content.splitlines()
+        scored = []
+        for index, line in enumerate(source, 1):
+            ratio = max(difflib.SequenceMatcher(None, line.strip(), needle).ratio() for needle in needles)
+            if ratio >= 0.35:
+                scored.append((ratio, index, line.strip()))
+        best = sorted(scored, key=lambda row: (-row[0], row[1]))[:3]
+        return " | ".join(f"{number}: {line[:120]}" for _, number, line in best)
+
+    def write_file(self, path: str, content: str) -> str:
+        target = self._path(path, for_write=True)
+        if not isinstance(content, str):
+            raise AgentToolError("content must be text")
+        if len(content.encode("utf-8")) > 1_000_000:
+            raise AgentToolError("content exceeds the 1 MB write limit")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}.", delete=False
+            ) as output:
+                temporary = pathlib.Path(output.name)
+                output.write(content)
+                output.flush()
+                os.fsync(output.fileno())
+            os.chmod(temporary, 0o644)
+            os.link(temporary, target)
+            directory = os.open(target.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except FileExistsError as exc:
+            raise AgentToolError(f"write_file only creates new files; already exists: {path}") from exc
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        self.files_changed.add(path)
+        return f"created {path}"
+
+    @staticmethod
+    def _skip_path(relative: pathlib.PurePath) -> bool:
+        return (
+            any(part in _SKIP_DIRS for part in relative.parts)
+            or bool(_SECRET_PATH.search(relative.as_posix()))
+        )
+
+    def _copy_ignore(self, directory: str, names: list[str]) -> set[str]:
+        parent = pathlib.Path(directory)
+        excluded = set()
+        for name in names:
+            relative = (parent / name).relative_to(self.root)
+            if self._skip_path(relative):
+                excluded.add(name)
+        return excluded
+
+    @classmethod
+    def _manifest(cls, root: pathlib.Path) -> dict[str, tuple[int, str]]:
+        found = {}
+        for directory, dirs, files in os.walk(root, followlinks=False):
+            base = pathlib.Path(directory)
+            dirs[:] = [
+                name for name in dirs
+                if not cls._skip_path((base / name).relative_to(root))
+                and not (base / name).is_symlink()
+            ]
+            for name in files:
+                path = base / name
+                relative = path.relative_to(root)
+                if cls._skip_path(relative) or path.is_symlink() or not path.is_file():
+                    continue
+                digest = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                found[relative.as_posix()] = (path.stat().st_size, digest.hexdigest())
+        return found
+
+    def bash(self, command: str, timeout: int = 120, cwd: str = ".") -> str:
+        if not isinstance(command, str) or not command.strip():
+            raise AgentToolError("command must be non-empty text")
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 300:
+            raise AgentToolError("timeout must be between 1 and 300 seconds")
+        workdir = self._path(cwd)
+        if not workdir.is_dir():
+            raise AgentToolError("cwd must be a repository directory")
+        if __package__ == "sim.agent":
+            from .. import tools as sim_tools
+        else:
+            import tools as sim_tools
+
+        refusal = sim_tools.guard({"name": "agent_bash", "args": {"command": command}})
+        if refusal:
+            raise AgentToolError(refusal)
+        bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
+        if not bwrap:
+            raise AgentToolError("bubblewrap is unavailable; refusing unsandboxed command execution")
+
+        before = self._manifest(self.root)
+        with tempfile.TemporaryDirectory(prefix="sim-agent-") as temp_dir:
+            temporary = pathlib.Path(temp_dir)
+            workspace = temporary / "workspace"
+            try:
+                shutil.copytree(self.root, workspace, symlinks=True, ignore=self._copy_ignore)
+            except OSError as exc:
+                raise AgentToolError(f"could not stage repository for sandbox: {exc}") from exc
+            tmpdir = workspace / ".sim-agent-tmp"
+            tmpdir.mkdir()
+            relative_cwd = workdir.relative_to(self.root)
+            sandbox_cwd = pathlib.PurePosixPath("/workspace", relative_cwd.as_posix())
+            command_line = [
+                bwrap, "--unshare-all", "--unshare-net", "--die-with-parent", "--new-session", "--clearenv",
+            ]
+            system_mounts = [
+                pathlib.Path(base)
+                for base in ("/usr", "/bin", "/lib", "/lib64", "/etc", "/opt")
+                if pathlib.Path(base).exists()
+            ]
+            runtime_paths = []
+            base_prefix = pathlib.Path(sys.base_prefix).resolve()
+            if base_prefix.is_dir():
+                runtime_paths.append(base_prefix)
+            node_binary = shutil.which("node")
+            if node_binary:
+                runtime_paths.append(pathlib.Path(node_binary).resolve().parent.parent)
+            mount_paths = [
+                path for path in dict.fromkeys(runtime_paths)
+                if not any(path.is_relative_to(system) for system in system_mounts)
+            ]
+            parents = {
+                parent
+                for path in mount_paths
+                for parent in path.parents
+                if parent != pathlib.Path("/")
+                and not any(parent.is_relative_to(system) for system in system_mounts)
+            }
+            protected_mount_parents = sorted(
+                {parent.parts[1] for parent in parents if len(parent.parts) > 1}
+            )
+            for parent_name in protected_mount_parents:
+                command_line.extend(["--tmpfs", str(pathlib.Path("/", parent_name))])
+            for parent in sorted(parents, key=lambda path: (len(path.parts), str(path))):
+                if len(parent.parts) > 2:
+                    command_line.extend(["--dir", str(parent)])
+            for system in system_mounts:
+                command_line.extend(["--ro-bind", str(system), str(system)])
+            for path in mount_paths:
+                command_line.extend(["--ro-bind", str(path), str(path)])
+            command_line.extend(["--proc", "/proc", "--dev", "/dev"])
+            for parent_name in protected_mount_parents:
+                parent = pathlib.Path("/", parent_name)
+                if parent.exists() and parent not in system_mounts:
+                    command_line.extend(["--remount-ro", str(parent)])
+            command_line.extend([
+                "--dir", "/workspace",
+                "--bind", str(workspace), "/workspace",
+                "--dir", "/tmp",
+                "--bind", str(tmpdir), "/tmp",
+                "--chdir", str(sandbox_cwd),
+                "--setenv", "HOME", "/tmp",
+                "--setenv", "TMPDIR", "/tmp",
+                "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+                "--setenv", "PATH",
+                os.pathsep.join([*(str(path / "bin") for path in runtime_paths), "/usr/local/bin", "/usr/bin", "/bin"]),
+                "/bin/bash", "--noprofile", "--norc", "-c", command,
+            ])
+            process = None
+            captured = bytearray()
+            output_truncated = False
+            selector = selectors.DefaultSelector()
+            try:
+                process = subprocess.Popen(
+                    command_line,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                    preexec_fn=lambda: _set_command_limits(timeout),
+                )
+                if process.stdout is not None:
+                    selector.register(process.stdout, selectors.EVENT_READ)
+                deadline = time.monotonic() + timeout
+                while selector.get_map() or process.poll() is None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(command_line, timeout)
+                    for key, _ in selector.select(min(remaining, 0.2)):
+                        chunk = os.read(key.fd, 8192)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            continue
+                        room = _MAX_OUTPUT - len(captured)
+                        if room > 0:
+                            captured.extend(chunk[:room])
+                        if len(chunk) > room:
+                            output_truncated = True
+                exit_code = process.wait()
+            except subprocess.TimeoutExpired as exc:
+                if process is not None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                raise AgentToolError(f"command timed out after {timeout} seconds") from exc
+            except OSError as exc:
+                raise AgentToolError(f"could not start Bubblewrap command: {exc}") from exc
+            finally:
+                selector.close()
+                if process is not None and process.stdout is not None:
+                    process.stdout.close()
+
+            after = self._manifest(workspace)
+            deleted = sorted(set(before) - set(after))
+            changed = sorted(path for path, metadata in after.items() if before.get(path) != metadata)
+            if deleted:
+                raise AgentToolError(
+                    "sandbox command deleted repository files; no changes were applied: "
+                    + ", ".join(deleted[:5])
+                )
+            total = sum((workspace / path).stat().st_size for path in changed)
+            if total > _MAX_CHANGE_BYTES:
+                raise AgentToolError("sandbox changes exceed the 10 MB writeback limit; no changes were applied")
+            for relative in changed:
+                target = self._path(relative, for_write=True)
+                source = workspace / relative
+                if source.is_symlink() or not source.is_file():
+                    raise AgentToolError(f"sandbox created a non-regular file; no changes applied: {relative}")
+                if target.exists():
+                    current = self._manifest(self.root).get(relative)
+                    if current != before.get(relative):
+                        raise AgentToolError(f"repository file changed concurrently; no changes applied: {relative}")
+            for relative in changed:
+                target = self.root / relative
+                source = workspace / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                self._atomic_replace_bytes(target, source.read_bytes(), source.stat().st_mode & 0o777)
+                self.files_changed.add(relative)
+            text = _SECRET_VALUE.sub("[REDACTED]", captured.decode("utf-8", "replace"))
+            suffix = "\n[output truncated]" if output_truncated else ""
+            updates = f"\nfiles changed: {', '.join(changed)}" if changed else "\nfiles changed: none"
+            return f"exit_code={exit_code}\n{text}{suffix}{updates}"
+
+    def execute(self, action: dict[str, Any]) -> str:
+        from .parse import _validate_action
+
+        if not isinstance(action, dict) or set(action) - {"name", "args", "id"}:
+            raise AgentToolError("invalid tool action")
+        validated = _validate_action(action)
+        name, args = validated["name"], validated["args"]
+        if name == "read_file":
+            return self.read_file(**args)
+        if name == "glob":
+            return "\n".join(self.glob(**args)) or "no files"
+        if name == "grep":
+            return self.grep(**args)
+        if name == "edit_file":
+            return self.edit_file(**args)
+        if name == "write_file":
+            return self.write_file(**args)
+        if name == "bash":
+            return self.bash(**args)
+        raise AgentToolError(f"tool is not executable: {name}")
+
+    @staticmethod
+    def _atomic_replace(target: pathlib.Path, content: str, mode: int) -> None:
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}.", delete=False
+            ) as output:
+                temporary = pathlib.Path(output.name)
+                output.write(content)
+                output.flush()
+                os.fsync(output.fileno())
+            os.chmod(temporary, mode)
+            os.replace(temporary, target)
+            directory = os.open(target.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    @staticmethod
+    def _atomic_replace_bytes(target: pathlib.Path, content: bytes, mode: int) -> None:
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile("wb", dir=target.parent, prefix=f".{target.name}.", delete=False) as output:
+                temporary = pathlib.Path(output.name)
+                output.write(content)
+                output.flush()
+                os.fsync(output.fileno())
+            os.chmod(temporary, mode)
+            os.replace(temporary, target)
+            directory = os.open(target.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)

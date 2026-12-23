@@ -4,7 +4,15 @@ ALLOWED_HOSTS = {"gpu-host-a", "gpu-host-b"}
 DENY = ("blocked-host.invalid", "/restricted")
 WORK = {"gpu-host-a": "/srv/sim", "gpu-host-b": "/srv/sim"}
 SAFE_READ_COMMANDS = {"ls", "pwd", "grep", "head", "tail", "wc", "stat", "df", "du"}
-ALLOWED_TOOLS = {"read_file", "write_file", "list_dir", "search", "run", "move", "ssh_run", "kaggle_status"}
+ALLOWED_TOOLS = {"read_file", "write_file", "list_dir", "search", "run", "move", "ssh_run", "kaggle_status", "agent_bash"}
+AGENT_BASH_DENY = re.compile(
+    r"\b(?:curl|wget|ssh|scp|sftp|nc|ncat|netcat|telnet|ftp|socat|ping|"
+    r"rm|rmdir|unlink|shred)\b|"
+    r"\b(?:shutil\.rmtree|os\.(?:remove|unlink|rmdir))\s*\(|"
+    r"\bfind\b[^;&|]*\s-delete\b|"
+    r"\bgit\s+(?:clean|reset\s+--hard)\b",
+    re.I,
+)
 
 def _safe_argv(argv):
     if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv):
@@ -26,6 +34,12 @@ def guard(call):
     name = call["name"]
     if name == "run" and not _safe_argv(a.get("argv")):
         return "command not allowed"
+    if name == "agent_bash":
+        command = a.get("command")
+        if not isinstance(command, str) or not command.strip():
+            return "invalid command"
+        if AGENT_BASH_DENY.search(command):
+            return "command denied by agent safety policy"
     if name == "ssh_run":
         if a.get("host") not in ALLOWED_HOSTS:
             return "host not allowed"

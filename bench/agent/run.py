@@ -6,6 +6,7 @@ import argparse, importlib.util, json, math, pathlib, re, shlex, subprocess, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ANSWER_RE = re.compile(r"ANSWER:\s*\(?\s*([A-D])\s*\)?", re.I)
+LEVELS_RE = re.compile(r"^(\d+)-(\d+)$")
 
 
 def load_items():
@@ -112,12 +113,21 @@ def main():
     ap.add_argument("--agent", help="command template with {prompt_file} and {workdir}")
     ap.add_argument("--out", help="write JSON results here")
     ap.add_argument("--timeout", type=int, default=900, help="seconds per item")
+    ap.add_argument("--levels", help="inclusive level range, e.g. 2-5")
     a = ap.parse_args()
     items = load_items()
     if a.selftest:
         sys.exit(0 if selftest(items) else 1)
     if not a.agent:
         ap.error("give --selftest or --agent")
+    if a.levels:
+        match = LEVELS_RE.fullmatch(a.levels)
+        if not match or int(match[1]) < 1 or int(match[2]) < int(match[1]):
+            ap.error("--levels must be an inclusive range such as 2-5")
+        low, high = map(int, match.groups())
+        items = [item for item in items if low <= item["level"] <= high]
+        if not items:
+            ap.error("--levels selected no benchmark items")
     run_agent(items, a.agent, a.out, a.timeout)
 
 

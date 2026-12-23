@@ -3,6 +3,8 @@
   "base": "http://localhost:11434/v1",
   "tier": "local",
   "slug": "qwen3-8b",
+  "native_tools": true,
+  "ctx": 40960,
   "nothink": true,
   "roles": [
    "router",
@@ -32,6 +34,8 @@
   "base": "http://localhost:11434/v1",
   "tier": "local",
   "slug": "gpt-oss-20b",
+  "native_tools": true,
+  "ctx": 131072,
   "effort": "medium",
   "roles": [
    "router",
