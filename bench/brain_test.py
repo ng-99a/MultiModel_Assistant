@@ -40,6 +40,13 @@ def mk(seed=None, models=("smart1", "dumb1", "slowone")):
     return B
 if MUT == "serial": brain.Brain.__init__.__defaults__ = (None, None, None, 1)
 if MUT == "noretry": brain.range = lambda n: [0] if n == 3 else list(__builtins__.range(n)) if hasattr(__builtins__, "range") else None
+if MUT == "nocritic":
+    verify = brain.Brain._verify
+    def without_critic(self, sub, out, used):
+        if sub["kind"] == "reason" and sub.get("verify"):
+            return bool(out.strip()), ""
+        return verify(self, sub, out, used)
+    brain.Brain._verify = without_critic
 res = []
 def check(n, c): res.append(bool(c)); print(("PASS " if c else "FAIL ") + n)
 SEED = {"p1/smart1": {"code": (9, 10), "reason": (9, 10), "long": (8, 10)}, "p1/dumb1": {"code": (1, 10), "reason": (2, 10), "long": (2, 10)}, "p2/slowone": {"long": (10, 10), "code": (5, 10), "reason": (1, 10)}}

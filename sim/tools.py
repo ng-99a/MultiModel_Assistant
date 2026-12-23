@@ -276,23 +276,48 @@ def run_python(code, timeout=10):
     if bwrap is None:
         return False, "bubblewrap is unavailable; refusing unsandboxed code execution"
     prefix = pathlib.Path(sys.prefix).resolve()
+    base_prefix = pathlib.Path(sys.base_prefix).resolve()
     home = pathlib.Path.home().resolve()
-    executable = pathlib.Path(sys.executable).resolve()
-    if prefix in (pathlib.Path("/"), home) or not prefix.is_dir() or not executable.is_relative_to(prefix):
+    executable = pathlib.Path(sys.executable).absolute()
+    resolved_executable = executable.resolve()
+    if prefix in (pathlib.Path("/"), home) or not prefix.is_dir():
         return False, "Python runtime cannot be mounted safely; refusing code execution"
+    if prefix == base_prefix:
+        if not resolved_executable.is_relative_to(prefix):
+            return False, "Python runtime cannot be mounted safely; refusing code execution"
+        executable = resolved_executable
+        runtime_paths = [prefix]
+    else:
+        if (
+            base_prefix in (pathlib.Path("/"), home)
+            or not base_prefix.is_dir()
+            or not executable.is_relative_to(prefix)
+            or not resolved_executable.is_relative_to(base_prefix)
+        ):
+            return False, "Python runtime cannot be mounted safely; refusing code execution"
+        runtime_paths = [base_prefix, prefix]
     with tempfile.TemporaryDirectory(prefix="sim-code-") as directory:
         script = pathlib.Path(directory, "code.py")
         script.write_text(code, encoding="utf-8")
         cmd = [bwrap, "--unshare-all", "--unshare-net", "--die-with-parent", "--new-session", "--clearenv"]
-        if not any(prefix.is_relative_to(pathlib.Path(base)) for base in ("/usr", "/lib", "/lib64")):
-            for parent in reversed(prefix.parents):
-                if parent == pathlib.Path("/"):
-                    continue
-                cmd.extend(["--dir", str(parent)])
-            cmd.extend(["--ro-bind", str(prefix), str(prefix)])
+        system_paths = [pathlib.Path(base) for base in ("/usr", "/lib", "/lib64") if pathlib.Path(base).exists()]
+        custom_paths = [
+            path for path in runtime_paths
+            if not any(path.is_relative_to(system_path) for system_path in system_paths)
+        ]
+        parents = {
+            parent
+            for path in custom_paths
+            for parent in path.parents
+            if parent != pathlib.Path("/") and not any(parent.is_relative_to(base) for base in system_paths)
+        }
+        for parent in sorted(parents, key=lambda path: len(path.parts)):
+            cmd.extend(["--dir", str(parent)])
         for base in ("/usr", "/lib", "/lib64"):
             if pathlib.Path(base).exists():
                 cmd.extend(["--ro-bind", base, base])
+        for path in custom_paths:
+            cmd.extend(["--ro-bind", str(path), str(path)])
         cmd.extend([
             "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
             "--ro-bind", str(script), "/code.py", "--chdir", "/tmp",

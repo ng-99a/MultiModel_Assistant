@@ -1,3 +1,9 @@
 *VPN*.txt
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.sim/
 sim/pool.json
+sim/journal.jsonl
 state/

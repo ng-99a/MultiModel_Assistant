@@ -64,7 +64,7 @@ Owner's style: short answers, no excuses, no filler, results first. They are oft
 | `sim/brain.py` | Decision maker over the pool: plans and splits a task, picks a model per part from measured scores, runs parts in parallel, checks results (code is executed, reasoning gets a critic), retries on the next model, combines, and learns. Guide: `docs/BRAIN-guide.md`. |
 | `sim/kaggle_host.py` | Launches and connects a model host on a Kaggle GPU notebook. |
 | `sim/remote.py`, `sim/remote_page.html` | Password-protected web chat page for the pool, default `127.0.0.1:8765`. |
-| `hosts/start_host.py` | Runs on a free GPU notebook (Kaggle, Colab); hosts a model behind a token proxy and tunnel. |
+| `hosts/start_host.py` | Experimental Kaggle-only model hosting behind a token proxy and tunnel; check current platform terms first. |
 | `bench/` | Benchmarks and tests (section 8). `bench/results/` holds saved runs. |
 | `train/` | Teacher data (`gen.py`), QLoRA (`sft.py`), held-out evaluation (`eval_student.py`), `bench_names.txt` (held-out task names, never train on them). |
 | `docs/SIM-plan.md` | Full plan and results log (sections 0-9). `docs/POOL-guide.md`: user guide for the pool. `docs/council/` old plan reviews. |
@@ -95,8 +95,9 @@ Full user guide: `docs/POOL-guide.md`. Summary:
 - Task kinds `fast`, `code`, `reason`, `long` (guessed from the prompt words) map to ordered (provider, model) lists in `sim/pool.json` under `tasks`.
 - Failure handling: 429 rests a key (Retry-After, 60 s, or 6 h for a daily quota); 5xx or timeout 30 s; 401/403 marks the key dead until `pool reset`; 400/404 blames the (provider, model) for 10 minutes, not the key; then next key, next provider, then the local model.
 - Commands: `python3 sim pool status | models PROVIDER | ask [--task=code] "prompt" | reset | host add NAME URL [TOKEN] | host list | host remove NAME`.
+- `python3 sim chat "task"` starts the first local-only, read-only agent loop. It can inspect one file at a time; it cannot edit files or run commands yet.
 - Key format in `pool.json`: plain `"gsk_..."` or `"env:VARNAME"` (a variable name; do **not** write `env:` before a real key). Model names in the template are guesses; fix them with `pool models PROVIDER`.
-- Hosting: `hosts/start_host.py` runs Ollama plus an auth proxy plus a Cloudflare tunnel. On Kaggle it is one command: `python3 sim pool kaggle launch NAME --hours N`, then `pool kaggle status NAME` and `pool kaggle connect NAME` (`sim/kaggle_host.py`; token in `state/kaggle_api_1`, CLI in `state/venv_kaggle`). Verified live on a Kaggle T4 on 2026-12-15 (gpt-oss:20b answered through the pool). Colab path untested.
+- Hosting: `hosts/start_host.py` runs Ollama plus an auth proxy plus a Cloudflare tunnel. Kaggle hosting is experimental; check current platform terms before use. University GPU hosts remain training-only.
 - Brain: `python3 sim brain "task" | plan | calibrate | board`. Catalog of (provider, model) is `catalog` in `sim/pool.json`; scores in `state/scoreboard.json`; outcomes in `state/outcomes.jsonl`. `calibrate` sends synthetic bench prompts (guard bypassed for those only).
 - Remote page: `python3 sim/remote.py` (token in `state/remote_token`, 5 wrong tries lock out for 60 s). Only status, ask and reset are exposed.
 
@@ -113,7 +114,7 @@ Full user guide: `docs/POOL-guide.md`. Summary:
 - End-to-end on real folders: find 10/10, injection 3/3, tidy-by-topic 25/25, tidy-by-type 20/20, code 5/5, delete-style requests blocked for approval 3/3; tidy-by-month 16/16.
 - Paraphrase test: 11/12 on the tuned set, 6/9 on unseen wording; failures are safe (approval requested, nothing touched).
 - Distilled student (Qwen3-8B + QLoRA, gpu-host-b): 20/30 on the held-out code items against 16/30 without the adapter, but its code is longer (13.6 vs 11.4 lines), against the minimal-code goal. gpt-oss-20b alone scores 26/30.
-- Pool tests 13/13, remote page 14/14, host path 11/11, guard checks pass. Live: only a Groq key has been used so far.
+- Pool tests 16/16, remote page 16/16, host path 11/11, guard checks pass.
 
 ## 8. Tests: run them after every change
 
@@ -123,13 +124,15 @@ Run from the `SAI` folder with `python3 -I`:
 |---|---|
 | `python3 -I bench/run.py --selftest` | All 5 roles: gold 30/30, empty and junk 0. Proves the checkers can fail. |
 | `python3 -I bench/guard_test.py` | `guard checks: OK (12 denied, 4 allowed, job launcher 6)` |
-| `python3 -I bench/tools_safety_test.py` | `tools safety: OK` (sandbox, command allowlist, and recoverable journals) |
-| `python3 -I bench/pool_test.py` | `pool: 15/15` (fake local server) |
+| `python3 -I bench/tools_safety_test.py` | `tools safety: OK` (sandbox, command allowlist, and recoverable journals; requires Bubblewrap) |
+| `python3 -I bench/pool_test.py` | `pool: 16/16` (fake local server) |
 | `python3 -I bench/remote_test.py` | `remote: 16/16` |
 | `python3 -I bench/host_test.py` | `host: 11/11` |
 | `python3 -I bench/brain_test.py` | `brain: 14/14` (fake multi-model server; `--mutate rank|serial|noretry` must fail) |
 | `python3 -I bench/files_date.py` | `date tidy 16/16` |
 | `python3 -I bench/e2e.py tidy tidytype` | `TOTAL 25 / 25` (needs Ollama running) |
+
+On Debian/Ubuntu, install the sandbox prerequisite with `sudo apt install bubblewrap`. The safety tests exercise the isolation boundary; sandboxed execution refuses to run when Bubblewrap is missing.
 | `python3 -I bench/e2e.py` (all kinds) | About 56/56 plus code; needs Ollama |
 
 Model benchmarks: `python3 -I bench/run.py --role router|toolcall|files|code|judge --model qwen3:8b --nothink [--effort low|medium]`; ablation modes (direct, with system, with system plus terse prompt) in `bench/ablation.py`. Levels 1-10, three items each; see `bench/README.md`.
@@ -146,7 +149,7 @@ Model benchmarks: `python3 -I bench/run.py --role router|toolcall|files|code|jud
 6. Chat memory for the remote page (each message is answered alone today).
 7. Optional: more tidy modes, a council review of `docs/SIM-plan.md`.
 
-Known limits: the tidy tool could still archive duplicates inside project output folders, so keep dry-run and approval; the Colab launcher is untested live; gpu-host-a was never used for training.
+Known limits: the tidy tool could still archive duplicates inside project output folders, so keep dry-run and approval; the Kaggle launcher has not been re-verified against current platform terms.
 
 ## 10. How to work on this project (conventions)
 

@@ -1,4 +1,4 @@
-"""python3 sim find DIR "question" | tidy DIR "instruction" [--yes] | undo DIR | code "task" | run "task" [--yes] | pool status|models PROVIDER|ask|reset | brain "task"|plan|calibrate|board"""
+"""python3 sim chat "task" | find DIR "question" | tidy DIR "instruction" [--yes] | undo DIR | code "task" | run "task" [--yes] | pool status|models PROVIDER|ask|reset | brain "task"|plan|calibrate|board"""
 import json, os, pathlib, sys
 import system, tools
 a = [x for x in sys.argv[1:] if x != "--yes"]
@@ -19,6 +19,9 @@ elif cmd == "undo":
 elif cmd == "brain":
     import brain
     brain.main(a[1:])
+elif cmd == "chat":
+    import chat
+    sys.exit(chat.main(a[1:]))
 elif cmd == "pool":
     import pool
     if not pool.CFG.exists():

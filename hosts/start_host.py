@@ -1,4 +1,4 @@
-"""Run this on a free GPU machine (Kaggle notebook, Colab, Lightning, any Linux box with a GPU) to host an open model behind a token-protected URL.
+"""Run this on a Kaggle notebook, after checking the current platform terms, to host an open model behind a token-protected URL.
     python start_host.py [--model gpt-oss:20b] [--port 8000]
 It installs and starts Ollama, pulls the model, starts a small auth proxy, opens a free Cloudflare quick tunnel and prints:
     URL and TOKEN  ->  on your laptop:  python3 sim pool host add NAME URL TOKEN

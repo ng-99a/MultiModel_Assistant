@@ -139,12 +139,11 @@ Besides API providers, the pool can use a model you host yourself on a free GPU 
 | Platform | What you get | Notes |
 |---|---|---|
 | Kaggle notebook | A GPU (T4 x2 or P100), about 30 GPU-hours a week | Needs Internet switched on in the notebook, which needs a verified phone number. Session ends after a few hours. |
-| Google Colab | A free T4 for a limited session | Sessions disconnect when idle. |
-| Lightning AI Studio | Monthly free GPU credits | Longer sessions than Colab while credits last. |
+| Lightning AI Studio | Monthly free GPU credits | Available only while the free credits last. |
 | Modal | A monthly free credit | Needs its own deploy code; the script here targets plain Linux machines. |
 | Hugging Face Spaces | Free CPU only | Too slow for big models; fine for small ones. |
 
-**Steps (Kaggle or Colab):**
+**Steps (Kaggle only; check current terms before hosting):**
 1. Make a notebook, switch the accelerator to GPU, and switch Internet on.
 2. Upload `hosts/start_host.py` or paste its contents into a cell, then run:
    ```
@@ -156,7 +155,7 @@ Besides API providers, the pool can use a model you host yourself on a free GPU 
    python3 sim pool host add kaggle1 https://xxxx.trycloudflare.com/v1 THE_TOKEN
    ```
    This checks the host answers with that token, reads its model list, and puts the host first for `code`, `reason` and `long` tasks. Options: `--model NAME` to choose a model, `--tasks code,fast` to choose which task kinds use it.
-4. Several hosts: add each under its own name (`kaggle1`, `kaggle2`, `colab1`). The pool alternates between them like any other keys.
+4. Several hosts: add each under its own name (`kaggle1`, `kaggle2`). The pool alternates between them like any other keys.
 5. `python3 sim pool host list` shows them. `python3 sim pool host remove kaggle1` deletes one.
 
 **What to expect:**
@@ -164,7 +163,7 @@ Besides API providers, the pool can use a model you host yourself on a free GPU 
 - The proxy rejects any call without the token. The token is printed once in the notebook output, so treat that notebook as private and do not share its output.
 - Only code and research prompts should go to a hosted endpoint. The pool's privacy guard blocks passwords, keys and audio words, but your own rule that audio and speaker data never leave the servers still holds.
 - Free hosts are shared and slower than the API providers. Using a platform's free tier this way may be against its terms; check them first.
-- The launcher script itself is untested on a real Kaggle or Colab machine, because I had no account to try it with. The proxy, `host add`, `host remove`, the cooldown and the fallback are tested (`python3 -I bench/host_test.py`, 11 checks).
+- The launcher script itself is untested on a real Kaggle machine. The proxy, `host add`, `host remove`, the cooldown and the fallback are tested (`python3 -I bench/host_test.py`, 11 checks).
 
 **Kaggle API.** If you give me your Kaggle API token later, I can write a small notebook and push it with the Kaggle command-line tool, so the host starts without you pasting anything. I have not done this yet.
 
