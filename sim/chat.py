@@ -1,5 +1,6 @@
 """First SIM chat slice: a local-only model loop with a read-only file tool."""
 import argparse
+import difflib
 import json
 import pathlib
 import re
@@ -87,7 +88,7 @@ def _read_file(root: pathlib.Path, args: dict[str, Any]) -> str:
     relative = pathlib.Path(args["path"])
     if relative.is_absolute() or ".." in relative.parts:
         raise ChatError("read_file path must stay inside the repository")
-    if any(part.casefold() in {".git", "state"} for part in relative.parts):
+    if any(part.casefold() in {".git", "state", ".sim"} for part in relative.parts):
         raise ChatError("read_file refuses protected paths")
     name = relative.name.casefold()
     if (
@@ -192,12 +193,16 @@ class ChatLoop:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Start a local-only, read-only SIM chat session")
-    parser.add_argument("task", nargs="+", help="task for the local model")
+    parser = argparse.ArgumentParser(description="Start a local SIM chat or interactive coding-agent session")
+    parser.add_argument("task", nargs="*", help="optional one-shot read-only task")
     parser.add_argument("--repo", default=".", help="repository directory (default: current directory)")
     parser.add_argument("--model", default="qwen3:8b", help="configured local model")
     parser.add_argument("--max-steps", type=int, default=20)
+    parser.add_argument("--mode", choices=("plan", "default", "accept-edits", "sandbox-auto"), default="default")
+    parser.add_argument("--resume", help="resume this agent session when starting the REPL")
     args = parser.parse_args(argv)
+    if not args.task:
+        return interactive_repl(args.repo, args.model, args.mode, args.resume)
     try:
         loop = ChatLoop(_local_model(args.model), args.repo, args.max_steps)
         result = loop.run(" ".join(args.task))
@@ -206,3 +211,180 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
     print(result["answer"])
     return 0 if result["status"] == "completed" else 1
+
+
+def interactive_repl(
+    repo: str | pathlib.Path,
+    model_name: str = "qwen3:8b",
+    mode: str = "default",
+    resume_id: str | None = None,
+    input_fn: Callable[[str], str] = input,
+    output_fn: Callable[[str], None] = print,
+    model_factory: Callable[[str], Any] | None = None,
+) -> int:
+    if __package__:
+        from .agent.checkpoints import CheckpointManager
+        from .agent.loop import AgentLoop, SYSTEM
+        from .agent.modelio import ModelIO
+        from .agent.notes import system_prompt_with_notes
+        from .agent.permissions import MODES, Permissions, load_rules, sandbox_self_test
+        from .agent.session import SessionStore
+        from .agent.tools import AgentTools
+    else:
+        from agent.checkpoints import CheckpointManager
+        from agent.loop import AgentLoop, SYSTEM
+        from agent.modelio import ModelIO
+        from agent.notes import system_prompt_with_notes
+        from agent.permissions import MODES, Permissions, load_rules, sandbox_self_test
+        from agent.session import SessionStore
+        from agent.tools import AgentTools
+
+    try:
+        root = pathlib.Path(repo).resolve(strict=True)
+        rules = load_rules(root)
+        sandbox_verified = False
+        if mode == "sandbox-auto":
+            sandbox_verified, reason = sandbox_self_test()
+            if not sandbox_verified:
+                raise ChatError(f"sandbox-auto refused to start: {reason}")
+    except (OSError, ValueError) as exc:
+        output_fn(f"SIM chat error: {exc}")
+        return 1
+
+    current_mode = mode
+    last_session_id = resume_id
+    make_model = model_factory or ModelIO
+
+    def ask_approval(action: dict[str, Any]) -> bool:
+        name = action.get("name", "tool")
+        if name == "bash":
+            output_fn("Command requested: " + str(action.get("args", {}).get("command", "")))
+        try:
+            answer = input_fn(f"Approve {name}? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            return False
+        return answer.strip().casefold() in {"y", "yes"}
+
+    def show_diff(path: str, old: bytes | None, new: bytes) -> bool:
+        old_text = old.decode("utf-8", "replace") if old is not None else ""
+        new_text = new.decode("utf-8", "replace")
+        lines = list(difflib.unified_diff(
+            old_text.splitlines(keepends=True),
+            new_text.splitlines(keepends=True),
+            fromfile=f"a/{path}" if old is not None else "/dev/null",
+            tofile=f"b/{path}",
+        ))
+        output = "".join(lines)
+        output_fn(output[:12_000] + ("\n[diff truncated]" if len(output) > 12_000 else ""))
+        if current_mode == "default":
+            try:
+                answer = input_fn(f"Apply this diff to {path}? [y/N] ")
+            except (EOFError, KeyboardInterrupt):
+                return False
+            return answer.strip().casefold() in {"y", "yes"}
+        return True
+
+    def run_session(task: str | None, session_id: str | None = None) -> None:
+        nonlocal last_session_id
+        store = SessionStore(root, session_id, create=session_id is None)
+        last_session_id = store.session_id
+        history = store.load() if session_id else None
+        permissions = Permissions(
+            mode=current_mode,
+            rules=rules,
+            approve=ask_approval,
+            sandbox_verified=sandbox_verified,
+        )
+        tools = AgentTools(
+            root,
+            CheckpointManager(root, store.session_id),
+            protected_paths=permissions.protected_paths,
+            read_only_paths=permissions.read_only_paths,
+            on_change=show_diff,
+        )
+        output_fn(f"Session: {store.session_id}")
+        result = AgentLoop(
+            make_model(model_name),
+            tools,
+            permissions,
+            session=store,
+            history=history,
+            system_prompt=system_prompt_with_notes(root, SYSTEM),
+        ).run(task)
+        output_fn(result["answer"])
+
+    if resume_id:
+        try:
+            run_session(None, resume_id)
+        except (OSError, UnicodeError, ValueError, ChatError) as exc:
+            output_fn(f"SIM resume error: {exc}")
+            return 1
+
+    output_fn("SIM interactive agent. Commands: /undo, /mode [MODE], /resume ID, /exit")
+    while True:
+        try:
+            line = input_fn("sim> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            output_fn("")
+            return 0
+        if not line:
+            continue
+        if line == "/exit":
+            return 0
+        if line == "/undo" or line.startswith("/undo "):
+            requested_id = line.partition(" ")[2].strip() or last_session_id
+            if not requested_id:
+                output_fn("No session to undo.")
+                continue
+            try:
+                operation = CheckpointManager(root, requested_id).undo()
+                if operation:
+                    SessionStore(root, requested_id, create=False).append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "The user ran /undo. Checkpoint "
+                                f"{operation} was restored; inspect the current files before continuing."
+                            ),
+                        }
+                    )
+                    output_fn(f"Undid checkpoint {operation}.")
+                else:
+                    output_fn("Nothing to undo.")
+            except ValueError as exc:
+                output_fn(f"Undo refused: {exc}")
+            continue
+        if line == "/mode" or line.startswith("/mode "):
+            requested_mode = line.partition(" ")[2].strip()
+            if not requested_mode:
+                output_fn(f"Permission mode: {current_mode}")
+                continue
+            if requested_mode not in MODES:
+                output_fn("Mode must be one of: " + ", ".join(sorted(MODES)))
+                continue
+            if requested_mode == "sandbox-auto":
+                verified, reason = sandbox_self_test()
+                if not verified:
+                    output_fn(f"sandbox-auto refused: {reason}")
+                    continue
+                sandbox_verified = True
+            current_mode = requested_mode
+            output_fn(f"Permission mode set to {current_mode}.")
+            continue
+        if line.startswith("/resume "):
+            requested_id = line.partition(" ")[2].strip()
+            if not requested_id:
+                output_fn("Usage: /resume ID")
+                continue
+            try:
+                run_session(None, requested_id)
+            except (OSError, UnicodeError, ValueError) as exc:
+                output_fn(f"Resume refused: {exc}")
+            continue
+        if line.startswith("/"):
+            output_fn("Unknown command. Use /undo, /mode, /resume ID, or /exit.")
+            continue
+        try:
+            run_session(line)
+        except (OSError, UnicodeError, ValueError, ChatError) as exc:
+            output_fn(f"SIM task error: {exc}")

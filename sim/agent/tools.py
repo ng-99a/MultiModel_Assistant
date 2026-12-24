@@ -13,7 +13,11 @@ import tempfile
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from typing import Any
+
+from .checkpoints import CheckpointManager
+from .permissions import matches_path
 
 
 class AgentToolError(ValueError):
@@ -44,11 +48,22 @@ def _set_command_limits(cpu_seconds: int) -> None:
 
 
 class AgentTools:
-    def __init__(self, root: str | pathlib.Path) -> None:
+    def __init__(
+        self,
+        root: str | pathlib.Path,
+        checkpoints: CheckpointManager | None = None,
+        protected_paths: list[str] | None = None,
+        read_only_paths: list[str] | None = None,
+        on_change: Callable[[str, bytes | None, bytes], bool | None] | None = None,
+    ) -> None:
         self.root = pathlib.Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise AgentToolError("repository root must be a directory")
         self.files_changed: set[str] = set()
+        self.checkpoints = checkpoints
+        self.protected_paths = protected_paths or []
+        self.read_only_paths = read_only_paths or []
+        self.on_change = on_change
 
     def _path(self, value: Any, for_write: bool = False) -> pathlib.Path:
         if not isinstance(value, str) or not value:
@@ -57,8 +72,16 @@ class AgentTools:
         if relative.is_absolute() or ".." in relative.parts:
             raise AgentToolError("path must stay inside the repository")
         normalized = relative.as_posix()
-        if ".git" in relative.parts or "state" in relative.parts or _SECRET_PATH.search(normalized):
+        if (
+            ".git" in relative.parts
+            or "state" in relative.parts
+            or ".sim" in relative.parts
+            or _SECRET_PATH.search(normalized)
+            or matches_path(normalized, self.protected_paths)
+        ):
             raise AgentToolError("access to protected paths is denied")
+        if for_write and matches_path(normalized, self.read_only_paths):
+            raise AgentToolError("path is read-only by .sim/permissions.json")
         candidate = self.root / relative
         if for_write:
             current = candidate
@@ -112,7 +135,11 @@ class AgentTools:
                 continue
             if not resolved.is_relative_to(self.root):
                 continue
-            if any(part in {".git", "state"} for part in rel.parts) or _SECRET_PATH.search(rel.as_posix()):
+            if (
+                any(part in {".git", "state", ".sim"} for part in rel.parts)
+                or _SECRET_PATH.search(rel.as_posix())
+                or matches_path(rel.as_posix(), self.protected_paths)
+            ):
                 continue
             if candidate.is_file():
                 matches.append(rel.as_posix())
@@ -137,6 +164,8 @@ class AgentTools:
         ]
         if context:
             command.extend(["--context", str(context)])
+        for protected in self.protected_paths:
+            command.extend(["--glob", f"!{protected}"])
         command.extend(["--", pattern, path])
         try:
             result = subprocess.run(
@@ -187,7 +216,13 @@ class AgentTools:
                 ast.parse(updated, filename=path)
             except SyntaxError as exc:
                 raise AgentToolError(f"edit rejected; Python syntax error at line {exc.lineno}: {exc.msg}") from exc
+        updated_bytes = updated.encode("utf-8")
+        if self.on_change and self.on_change(path, original.encode("utf-8"), updated_bytes) is False:
+            raise AgentToolError("change was not approved")
+        operation = self.checkpoints.checkpoint([path]) if self.checkpoints else None
         self._atomic_replace(target, updated, target.stat().st_mode)
+        if operation:
+            self.checkpoints.commit(operation)
         self.files_changed.add(path)
         return f"updated {path}"
 
@@ -209,8 +244,12 @@ class AgentTools:
         target = self._path(path, for_write=True)
         if not isinstance(content, str):
             raise AgentToolError("content must be text")
-        if len(content.encode("utf-8")) > 1_000_000:
+        content_bytes = content.encode("utf-8")
+        if len(content_bytes) > 1_000_000:
             raise AgentToolError("content exceeds the 1 MB write limit")
+        if self.on_change and self.on_change(path, None, content_bytes) is False:
+            raise AgentToolError("change was not approved")
+        operation = self.checkpoints.checkpoint([path]) if self.checkpoints else None
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
         try:
@@ -233,14 +272,17 @@ class AgentTools:
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
+        if operation:
+            self.checkpoints.commit(operation)
         self.files_changed.add(path)
         return f"created {path}"
 
-    @staticmethod
-    def _skip_path(relative: pathlib.PurePath) -> bool:
+    def _skip_path(self, relative: pathlib.PurePath) -> bool:
+        normalized = relative.as_posix()
         return (
             any(part in _SKIP_DIRS for part in relative.parts)
-            or bool(_SECRET_PATH.search(relative.as_posix()))
+            or bool(_SECRET_PATH.search(normalized))
+            or matches_path(normalized, self.protected_paths)
         )
 
     def _copy_ignore(self, directory: str, names: list[str]) -> set[str]:
@@ -252,20 +294,19 @@ class AgentTools:
                 excluded.add(name)
         return excluded
 
-    @classmethod
-    def _manifest(cls, root: pathlib.Path) -> dict[str, tuple[int, str]]:
+    def _manifest(self, root: pathlib.Path) -> dict[str, tuple[int, str]]:
         found = {}
         for directory, dirs, files in os.walk(root, followlinks=False):
             base = pathlib.Path(directory)
             dirs[:] = [
                 name for name in dirs
-                if not cls._skip_path((base / name).relative_to(root))
+                if not self._skip_path((base / name).relative_to(root))
                 and not (base / name).is_symlink()
             ]
             for name in files:
                 path = base / name
                 relative = path.relative_to(root)
-                if cls._skip_path(relative) or path.is_symlink() or not path.is_file():
+                if self._skip_path(relative) or path.is_symlink() or not path.is_file():
                     continue
                 digest = hashlib.sha256()
                 with path.open("rb") as stream:
@@ -425,16 +466,29 @@ class AgentTools:
                     current = self._manifest(self.root).get(relative)
                     if current != before.get(relative):
                         raise AgentToolError(f"repository file changed concurrently; no changes applied: {relative}")
-            for relative in changed:
-                target = self.root / relative
-                source = workspace / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                self._atomic_replace_bytes(target, source.read_bytes(), source.stat().st_mode & 0o777)
-                self.files_changed.add(relative)
+            self._apply_sandbox_changes(workspace, changed)
             text = _SECRET_VALUE.sub("[REDACTED]", captured.decode("utf-8", "replace"))
             suffix = "\n[output truncated]" if output_truncated else ""
             updates = f"\nfiles changed: {', '.join(changed)}" if changed else "\nfiles changed: none"
             return f"exit_code={exit_code}\n{text}{suffix}{updates}"
+
+    def _apply_sandbox_changes(self, workspace: pathlib.Path, changed: list[str]) -> None:
+        for relative in changed:
+            target = self._path(relative, for_write=True)
+            source = workspace / relative
+            new_content = source.read_bytes()
+            old_content = target.read_bytes() if target.is_file() else None
+            if self.on_change and self.on_change(relative, old_content, new_content) is False:
+                raise AgentToolError(f"change was not approved: {relative}")
+        operation = self.checkpoints.checkpoint(changed) if changed and self.checkpoints else None
+        for relative in changed:
+            target = self._path(relative, for_write=True)
+            source = workspace / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            self._atomic_replace_bytes(target, source.read_bytes(), source.stat().st_mode & 0o777)
+            self.files_changed.add(relative)
+        if operation:
+            self.checkpoints.commit(operation)
 
     def execute(self, action: dict[str, Any]) -> str:
         from .parse import _validate_action

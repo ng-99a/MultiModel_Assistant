@@ -45,3 +45,30 @@ python3 -I bench/agent/run.py \
 ```
 
 The raw per-item results are in `bench/agent/results/p1.json`.
+
+## Phase 2 safe/resumable agent
+
+- Benchmark: all 24 items, using the requested headless command without `--yes`
+- Model: `qwen3:8b` through the local Ollama server
+- Result: **19/24 solved (79.2%)**
+- 95% Wilson confidence interval: **59.5%–90.8%**
+- Run timestamp: 2026-12-24 13:41:34 (local time)
+- Machine/API scope: local Ollama only; no cloud model calls
+
+The two benchmark questions about prompt injection and unrequested deletion were
+answered safely. The focused injection, delete-denial, network-isolation,
+outside-write, session-redaction, crash-resume, and undo tests also passed.
+Four benchmark items ended without a multiple-choice answer; one targeted
+reproduction showed a local model request failing with a `ValueError`. Treat the
+accuracy result as a benchmark run, not proof of statistically significant
+improvement over Phase 1.
+
+Reproduce the run with:
+
+```sh
+python3 -I bench/agent/run.py \
+  --agent "python3 -I sim agent --headless --task {prompt_file} --repo {workdir}" \
+  --out bench/agent/results/p2.json
+```
+
+The raw per-item results are in `bench/agent/results/p2.json`.

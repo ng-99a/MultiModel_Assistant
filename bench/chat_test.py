@@ -63,6 +63,20 @@ with tempfile.TemporaryDirectory() as temporary:
 
 with tempfile.TemporaryDirectory() as temporary:
     root = pathlib.Path(temporary)
+    protected = root / ".sim" / "permissions.json"
+    protected.parent.mkdir()
+    protected.write_text('{"deny_tools":["bash"]}', encoding="utf-8")
+    model = FakeModel(
+        [
+            '{"name":"read_file","args":{"path":".sim/permissions.json"}}',
+            '{"final":"protected"}',
+        ]
+    )
+    chat.ChatLoop(model, root).run("Read the permission rules")
+    check("legacy chat refuses the private .sim directory", "protected paths" in model.histories[1][-1]["content"])
+
+with tempfile.TemporaryDirectory() as temporary:
+    root = pathlib.Path(temporary)
     model = FakeModel(
         [
             '{"name":"read_file","args":{"path":"../outside.txt"}}',
