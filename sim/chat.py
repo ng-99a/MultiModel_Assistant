@@ -320,7 +320,7 @@ def interactive_repl(
             output_fn(f"SIM resume error: {exc}")
             return 1
 
-    output_fn("SIM interactive agent. Commands: /undo, /mode [MODE], /resume ID, /exit")
+    output_fn("SIM interactive agent. Commands: /undo [ID], /mode [MODE], /resume ID, /exit")
     while True:
         try:
             line = input_fn("sim> ").strip()
@@ -382,7 +382,7 @@ def interactive_repl(
                 output_fn(f"Resume refused: {exc}")
             continue
         if line.startswith("/"):
-            output_fn("Unknown command. Use /undo, /mode, /resume ID, or /exit.")
+            output_fn("Unknown command. Use /undo [ID], /mode, /resume ID, or /exit.")
             continue
         try:
             run_session(line)

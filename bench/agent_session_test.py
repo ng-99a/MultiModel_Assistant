@@ -12,6 +12,7 @@ from agent.loop import AgentLoop, SYSTEM
 from agent.permissions import Permissions
 from agent.session import SessionStore
 from agent.tools import AgentTools
+import chat
 
 
 secret = "sk-abcdefghijklmnopqrstuvwxyz123456"
@@ -38,10 +39,13 @@ with tempfile.TemporaryDirectory() as temp:
     assert store.load() == [persisted, recovered]
 
 class ScriptedModel:
-    def __init__(self, replies):
+    def __init__(self, replies, on_complete=None):
         self.replies = list(replies)
+        self.on_complete = on_complete
 
     def complete(self, messages, max_tokens=3000, timeout=120):
+        if self.on_complete:
+            self.on_complete(messages)
         return {"message": self.replies.pop(0), "usage": {"prompt_tokens": 2, "completion_tokens": 1}}
 
 
@@ -209,30 +213,36 @@ with tempfile.TemporaryDirectory() as temp:
     assert worker.returncode is not None and worker.returncode < 0
     interrupted_store = SessionStore(root, store.session_id, create=False)
     interrupted_history = interrupted_store.load()
-    interrupted_history_saved = interrupted_history
     assert interrupted_history[-1]["role"] == "tool"
     assert (root / "note.txt").read_text(encoding="utf-8") == "new\n"
     assert (root / "created.txt").read_text(encoding="utf-8") == "created\n"
-    checkpoint = CheckpointManager(root, store.session_id)
-    assert checkpoint.undo() is not None
-    assert not (root / "created.txt").exists()
-    interrupted_store.append({
-        "role": "user",
-        "content": "The user ran /undo; the latest checkpoint was restored. Inspect current files before continuing.",
-    })
-    interrupted_history = interrupted_store.load()
-    resumed = AgentLoop(
-        ScriptedModel([write_call(), final]),
-        AgentTools(root, checkpoint),
-        Permissions(yes=True),
-        session=interrupted_store,
-        history=interrupted_history,
-    ).run()
-    assert resumed["stop_reason"] == "final"
-    assert any(
-        isinstance(message.get("content"), str) and "/undo" in message["content"]
-        for message in interrupted_store.load()
+    outputs = []
+
+    def verify_undo_was_seen(messages):
+        assert (root / "note.txt").read_text(encoding="utf-8") == "new\n"
+        assert any("/undo" in str(message.get("content")) for message in messages)
+
+    resume_model = ScriptedModel([write_call(), final], on_complete=verify_undo_was_seen)
+    commands = iter([f"/undo {store.session_id}", f"/resume {store.session_id}", "/exit"])
+
+    def resume_model_factory(_):
+        assert (root / "note.txt").read_text(encoding="utf-8") == "new\n"
+        assert not (root / "created.txt").exists()
+        assert "/undo" in SessionStore(root, store.session_id, create=False).load()[-1]["content"]
+        return resume_model
+
+    repl_result = chat.interactive_repl(
+        root,
+        mode="accept-edits",
+        input_fn=lambda prompt: next(commands),
+        output_fn=outputs.append,
+        model_factory=resume_model_factory,
     )
+    assert repl_result == 0
+    assert "Undid checkpoint" in "\n".join(outputs)
+    assert any("Updated note.txt." in output for output in outputs)
+    assert (root / "note.txt").read_text(encoding="utf-8") == "new\n"
+    assert (root / "created.txt").read_text(encoding="utf-8") == "created\n"
 
 with tempfile.TemporaryDirectory() as temp:
     root = pathlib.Path(temp)

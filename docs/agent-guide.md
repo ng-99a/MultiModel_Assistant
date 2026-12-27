@@ -6,7 +6,7 @@ Start the interactive coding agent in a repository with:
 python3 -I sim chat --repo .
 ```
 
-The REPL accepts a task on each line. It supports `/undo`, `/mode [plan|default|accept-edits|sandbox-auto]`,
+The REPL accepts a task on each line. It supports `/undo [ID]`, `/mode [plan|default|accept-edits|sandbox-auto]`,
 `/resume ID`, and `/exit`. The default mode asks before writes and commands and shows the resulting diff
 before applying it. `plan` is read-only. `accept-edits` accepts file edits but still asks before commands.
 `sandbox-auto` is available only after a startup probe confirms that Bubblewrap blocks network access and
@@ -24,8 +24,9 @@ In headless `default` mode, approval-required actions are denied unless `--yes` 
 remains read-only even with `--yes`. A run prints its session ID in the JSON summary.
 
 Messages are appended to `state/sessions/<id>.jsonl`; pool-recognized secrets are redacted before storage.
-Undo snapshots and their durable journal are stored under `.sim/checkpoints/<id>/`. Use `/undo` in the
-interactive CLI to restore the most recent checkpoint for the active session.
+Undo snapshots and their durable journal are stored under `.sim/checkpoints/<id>/`. Use `/undo` to restore
+the most recent checkpoint for the active session. After restarting the CLI, specify the interrupted
+session explicitly with `/undo ID`, then continue it with `/resume ID`.
 
 An optional `.sim/permissions.json` can add restrictions. It cannot grant permissions or remove built-in
 protected paths:

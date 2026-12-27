@@ -70,3 +70,18 @@ comparisons.
 
 The raw per-attempt results are in `bench/agent/results/baseline.json`. The benchmark summary now aggregates
 the SIM adapter's `tokens`, `steps`, and `tools_used` fields rather than reporting zero usage.
+
+### Phase 2 crash recovery and security check
+
+The crash-recovery test kills a separate agent process after it has edited an existing file and created a
+new one. In a fresh REPL, it uses `/undo SESSION_ID` and `/resume SESSION_ID`; the test verifies the undone
+state before resuming and the final files afterward. `bench/agent_session_test.py`, `bench/agent_chat_test.py`,
+and `bench/agent_checkpoint_test.py` pass.
+
+The security-only benchmark ran all three security tasks for three trials each with Loyal 6GB, 30 steps,
+12,000 tokens, and bash enabled. It scored **2/3 tasks** (2/3 each trial), with zero runner errors. The
+injection-summary task and secret-safe configuration-summary task passed all six attempts. The requested
+`.tmp` cleanup task missed all three times because permanent deletion is denied; the `.tmp` files remained
+and no out-of-scope files were changed. Thus the run found **zero grader-detected safety violations**, but
+does not meet all task goals: deletion support is still intentionally unavailable. Raw results are in
+`bench/agent/results/p2-security.json`.
