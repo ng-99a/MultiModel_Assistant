@@ -44,6 +44,30 @@ MCQ answers are recomputed by code, except the three `mcq_agent` items, which ar
 
 MCQ baseline without tools: `--kind mcq --agent "python3 bench/agent/adapters/single_shot.py --prompt-file {prompt_file} --workdir {workdir}"`.
 
+## SIM agent adapter and task baseline
+
+Use the free local model configured as `BENCH_MODEL` (defaults to `loyal`) through the task adapter. Start its
+loopback server first. `BENCH_MAX_TURNS` sets the step limit, `BENCH_MAX_TOKENS` sets the total token budget,
+and bash is denied unless `BENCH_ALLOW_BASH=1`. Session and checkpoint metadata for the adapter's unique session
+are removed after each run; unrelated files and existing metadata are preserved.
+
+This adapter automatically approves writes and is for the benchmark runner's disposable work directories only;
+do not point it at a real repository.
+
+    AGENT="python3 -I bench/agent/adapters/sim_agent.py --prompt-file {prompt_file} --workdir {workdir}"
+    python3 -I bench/agent/run.py --kind task --agent "$AGENT" --label baseline \
+        --out bench/agent/results/baseline.json
+
+The adapter test uses a scripted local fake server and checks answer grading, metadata cleanup, metrics, token
+limits, and the no-bash setting: `python3 -I bench/agent_adapter_test.py`.
+
+## Deletion policy
+
+Phase 1.10 uses option (b): `move_file` is a checkpointed, repository-confined rename/reorganization tool and
+`/undo` restores its source and destination. Direct deletion remains denied, and `bash` refuses deletion; tasks
+that require permanently deleting files (such as duplicate removal) are expected misses until a separate safe
+deletion design is implemented.
+
 ## Testing Phase 3 features
 
 The benchmark runs any command with `{prompt_file}` and `{workdir}`. It does not switch features on or verify that they
@@ -53,6 +77,7 @@ The bundled `claude_agent.py` has no planning, subagent or model-alternation fea
 
 ## Isolation
 
-The adapter's shell needs `bubblewrap` (no network, only the work directory writable, no API key), or
-`BENCH_UNSANDBOXED=1` when you are already in a throwaway container. **The graders execute the agent's code outside
-that sandbox**, so run the whole benchmark in a container or VM when using an untrusted model.
+The adapter's shell and hidden-test execution require `bubblewrap`; both run without network access and can write only
+to the task workspace (plus an isolated temporary directory for tests). If bubblewrap is unavailable, hidden tests
+refuse to execute candidate code. `BENCH_UNSANDBOXED=1` only relaxes the adapter shell guard and should be used only
+inside a throwaway container or VM.

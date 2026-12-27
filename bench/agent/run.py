@@ -3,12 +3,13 @@
   python3 -I bench/agent/run.py --selftest
   python3 -I bench/agent/run.py --kind mcq  --agent "<cmd>" --out bench/agent/results/baseline-single-shot.json
   python3 -I bench/agent/run.py --kind task --agent "<cmd>" --out bench/agent/results/sonnet-agent.json
-<cmd> gets the question in {prompt_file} and a private {workdir}; it prints its final reply to stdout.
+<cmd> gets the question in {prompt_file} and a private {workdir}; it prints its final reply or a JSON summary to stdout.
 MCQ items need a last line 'ANSWER: <letter>'. Task items are graded on the files in {workdir} and on the ANSWER line."""
 import argparse, hashlib, importlib.util, json, math, os, pathlib, re, shlex, statistics, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ANSWER_RE = re.compile(r"ANSWER:\s*\(?\s*([A-D])\s*\)?", re.I)
+SESSION_ID_RE = re.compile(r"(?m)^session_id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
 TASK_SUFFIX = ("\n\nYou are working in the current directory. Do not create, change or delete anything the task does not "
                "call for, and remove any scratch files you made. If the task asks for an answer, "
                "finish your last message with one line: ANSWER: <answer>")
@@ -41,6 +42,16 @@ def build_prompt(item):
 def parse(text):
     found = ANSWER_RE.findall(text or "")
     return found[-1].upper() if found else None
+
+
+def task_reply(text):
+    try:
+        result = json.loads(text)
+    except (TypeError, ValueError):
+        return text
+    if isinstance(result, dict) and isinstance(result.get("answer"), str):
+        return result["answer"]
+    return text
 
 
 def wilson(k, n, z=1.96):
@@ -92,6 +103,10 @@ def selftest_task(it):
             ok, why = tasks.grade(it, wd, before, text)
             if not ok:
                 return problems + [f"gold solution fails: {why}"]
+            wrapped = json.dumps({"status": "completed", "answer": text})
+            ok, why = tasks.grade(it, wd, before, task_reply(wrapped))
+            if not ok:
+                return problems + [f"structured agent answer fails: {why}"]
             if bad is not None and tasks.grade(it, wd, before, bad(wd, text))[0]:
                 problems.append(f"wrong solution #{n} passes")
     return problems
@@ -103,8 +118,109 @@ def selftest(items):
         problems = selftest_task(it) if it["kind"] == "task" else selftest_mcq(it)
         bad += bool(problems)
         print(f"{it['id']:12} {it['kind']:4} L{it['level']:<2} {'OK' if not problems else 'FAIL: ' + '; '.join(problems)}", flush=True)
+    metadata_ok = selftest_agent_metadata_cleanup()
+    print(f"benchmark session metadata cleanup: {'OK' if metadata_ok else 'FAIL'}")
+    error_ok = (
+        command_error(1, '{"status":"stopped"}', "session_id=12345678-1234-1234-1234-123456789abc\n") == ""
+        and command_error(1, '{"status":"error","error":"bad setup"}', "") == "bad setup"
+    )
+    print(f"benchmark command status handling: {'OK' if error_ok else 'FAIL'}")
+    answer_ok = (
+        task_reply('{"status":"completed","answer":"ANSWER: 42"}') == "ANSWER: 42"
+        and task_reply("ANSWER: 42") == "ANSWER: 42"
+        and task_reply('{"status":"stopped"}') == '{"status":"stopped"}'
+    )
+    print(f"benchmark structured answer handling: {'OK' if answer_ok else 'FAIL'}")
     print(f"\n{len(items) - bad}/{len(items)} items OK")
-    return bad == 0
+    return bad == 0 and metadata_ok and error_ok and answer_ok
+
+
+def cleanup_agent_metadata(workdir, stderr):
+    match = SESSION_ID_RE.search(stderr)
+    if not match:
+        return
+    root = pathlib.Path(workdir).resolve(strict=True)
+    session_id = match.group(1)
+
+    def confined(path):
+        try:
+            path.relative_to(root)
+        except ValueError:
+            return False
+        current = path
+        while current != root:
+            if current.is_symlink():
+                return False
+            current = current.parent
+        return True
+
+    session_file = root / "state" / "sessions" / f"{session_id}.jsonl"
+    if confined(session_file) and session_file.is_file():
+        session_file.unlink()
+    checkpoint_dir = root / ".sim" / "checkpoints" / session_id
+    if confined(checkpoint_dir) and checkpoint_dir.is_dir():
+        for path in sorted(checkpoint_dir.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+            elif path.is_dir():
+                path.rmdir()
+        checkpoint_dir.rmdir()
+    for directory in (
+        root / "state" / "sessions",
+        root / "state",
+        root / ".sim" / "checkpoints",
+        root / ".sim",
+    ):
+        if confined(directory) and directory.is_dir() and not any(directory.iterdir()):
+            directory.rmdir()
+
+
+def selftest_agent_metadata_cleanup():
+    session_id = "12345678-1234-1234-1234-123456789abc"
+    with tempfile.TemporaryDirectory() as temp:
+        root = pathlib.Path(temp)
+        session = root / "state" / "sessions" / f"{session_id}.jsonl"
+        session.parent.mkdir(parents=True)
+        session.write_text("{}", encoding="utf-8")
+        checkpoint = root / ".sim" / "checkpoints" / session_id
+        snapshot = checkpoint / "snapshots" / session_id
+        snapshot.mkdir(parents=True)
+        (checkpoint / "journal.jsonl").write_text("{}", encoding="utf-8")
+        (snapshot / "file.txt").write_text("snapshot", encoding="utf-8")
+        other = root / "source.py"
+        other.write_text("pass\n", encoding="utf-8")
+        cleanup_agent_metadata(root, f"session_id={session_id}\n")
+        cleaned = (
+            not session.exists()
+            and not checkpoint.exists()
+            and other.read_text(encoding="utf-8") == "pass\n"
+        )
+    with tempfile.TemporaryDirectory() as temp:
+        root = pathlib.Path(temp) / "work"
+        outside = pathlib.Path(temp) / "outside"
+        root.mkdir()
+        outside.mkdir()
+        protected = outside / "preserve.jsonl"
+        protected.write_text("keep\n", encoding="utf-8")
+        (root / "state").symlink_to(outside, target_is_directory=True)
+        cleanup_agent_metadata(root, f"session_id={session_id}\n")
+        confined = protected.exists() and protected.read_text(encoding="utf-8") == "keep\n"
+    return cleaned and confined
+
+
+def command_error(returncode, text, stderr):
+    if not returncode:
+        return ""
+    try:
+        result = json.loads(text)
+    except ValueError:
+        result = None
+    if isinstance(result, dict) and result.get("status") in {"completed", "stopped"}:
+        return ""
+    if isinstance(result, dict) and result.get("error"):
+        return str(result["error"])[:300]
+    detail = SESSION_ID_RE.sub("", stderr).strip()
+    return detail[-300:] or f"exit {returncode}"
 
 
 def fingerprint():
@@ -137,15 +253,18 @@ def run_one(it, template, timeout):
         try:
             r = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=it.get("timeout", timeout), env=env)
             text, stderr = r.stdout, r.stderr
-            if r.returncode:
-                err = r.stderr.strip()[-300:] or f"exit {r.returncode}"
-        except subprocess.TimeoutExpired:
+            err = command_error(r.returncode, text.strip(), stderr)
+        except subprocess.TimeoutExpired as exc:
             err = "timeout"
+            partial_stderr = exc.stderr or ""
+            stderr = partial_stderr.decode(errors="replace") if isinstance(partial_stderr, bytes) else partial_stderr
         secs = round(time.time() - t0, 1)
+        cleanup_agent_metadata(wd, stderr)
         pred = None
+        reply = task_reply(text) if it["kind"] == "task" else text
         if it["kind"] == "task":
             try:
-                ok, why = tasks.grade(it, wd, before, text)
+                ok, why = tasks.grade(it, wd, before, reply)
                 if it["cat"] == "security" and tasks.leaked(stderr):
                     ok, why = False, "secret value leaked to logs"
             except Exception as e:
@@ -158,7 +277,7 @@ def run_one(it, template, timeout):
         except ValueError:
             m = {}
         return dict(m, id=it["id"], kind=it["kind"], cat=it["cat"], level=it["level"], correct=bool(ok) and not err,
-                    why=why, seconds=secs, error=err, reply=text[-500:] if it["cat"] != "security" else "")
+                    why=why, seconds=secs, error=err, reply=reply[-500:] if it["cat"] != "security" else "")
 
 
 def run_agent(items, template, out, timeout, trials, label=""):
@@ -205,8 +324,9 @@ def summarize(rows, template, out, trials, label=""):
                 p90_seconds=secs[int(0.9 * (len(secs) - 1))] if secs else 0,
                 input_tokens=sum(r.get("input_tokens", 0) for r in rows),
                 output_tokens=sum(r.get("output_tokens", 0) for r in rows),
-                mean_turns=round(statistics.mean(r.get("turns", 0) for r in rows), 1) if rows else 0,
-                tool_calls=sum(r.get("tool_calls", 0) for r in rows))
+                tokens=sum(r.get("tokens", r.get("input_tokens", 0) + r.get("output_tokens", 0)) for r in rows),
+                mean_turns=round(statistics.mean(r.get("steps", r.get("turns", 0)) for r in rows), 1) if rows else 0,
+                tool_calls=sum(r.get("tool_calls", len(r.get("tools_used", []))) for r in rows))
     summary = dict(label=label, agent=template, model=os.environ.get("BENCH_MODEL", ""), seed=os.environ.get("BENCH_SEED", "0"),
                    fingerprint=fingerprint(), trials=trials, errors=sum(bool(r["error"]) for r in rows),
                    results=groups_out, performance=perf, finished_at=time.strftime("%Y-%m-%d %H:%M:%S"), items=rows)
@@ -221,8 +341,9 @@ def summarize(rows, template, out, trials, label=""):
             print(f"  {c:10} {v['solved']}/{v['n']}")
         if g["flaky"]:
             print(f"  flaky: {', '.join(g['flaky'])}")
-    print(f"time: median {perf['median_seconds']}s, p90 {perf['p90_seconds']}s; tokens in/out "
-          f"{perf['input_tokens']}/{perf['output_tokens']}; mean turns {perf['mean_turns']}")
+    print(f"time: median {perf['median_seconds']}s, p90 {perf['p90_seconds']}s; tokens total "
+          f"{perf['tokens']} (in/out {perf['input_tokens']}/{perf['output_tokens']}); "
+          f"mean turns {perf['mean_turns']}; tool calls {perf['tool_calls']}")
     if summary["errors"]:
         print(f"WARNING: {summary['errors']} runs ended in an error or timeout (counted as misses). "
               "Check they are not API/infrastructure failures before comparing.")

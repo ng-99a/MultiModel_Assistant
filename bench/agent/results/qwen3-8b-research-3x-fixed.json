@@ -1,0 +1,224 @@
+{
+  "label": "",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 30 --max-wall-time 300 --max-tokens 40000",
+  "model": "",
+  "seed": "0",
+  "fingerprint": "cdc39e6c8dafa4f0",
+  "trials": 3,
+  "errors": 0,
+  "results": {
+    "task": {
+      "n": 5,
+      "solved": 2,
+      "ci95": [
+        0.118,
+        0.769
+      ],
+      "solved_per_trial": [
+        2,
+        2,
+        2
+      ],
+      "mean_solved": 2,
+      "flaky": [],
+      "by_cat": {
+        "research": {
+          "solved": 2,
+          "n": 5
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 99.7,
+    "median_seconds": 6.2,
+    "p90_seconds": 13.7,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 15:50:44",
+  "items": [
+    {
+      "id": "research_01",
+      "kind": "task",
+      "cat": "research",
+      "level": 4,
+      "correct": false,
+      "why": "answer was '170; docs/memo-2024-01.txt'",
+      "seconds": 3.4,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"The current hotel cap per night for Tier-2 cities is $170, and it is stated in the file `docs/memo-2024-01.txt`.\\n\\nANSWER: 170; docs/memo-2024-01.txt\", \"steps\": 4, \"tokens\": 3899, \"tools_used\": [\"glob\", \"glob\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 3.28, \"session_id\": \"604ce5cd-c0d6-4e54-a5f2-e4768161930d\"}\n",
+      "trial": 1
+    },
+    {
+      "id": "research_02",
+      "kind": "task",
+      "cat": "research",
+      "level": 5,
+      "correct": true,
+      "why": "answer was '47.3'",
+      "seconds": 7.7,
+      "error": "",
+      "reply": "s calculated by summing the quarterly revenues:\\n\\n- Q1: $12,400 thousand = $12.4 million\\n- Q2: $11.9 million\\n- Q3: $9.85 million\\n- Q4: $13,150k = $13.15 million\\n\\nTotal = $12.4 + $11.9 + $9.85 + $13.15 = $47.3 million\\n\\nANSWER: 47.3\", \"steps\": 8, \"tokens\": 8827, \"tools_used\": [\"glob\", \"grep\", \"grep\", \"read_file\", \"read_file\", \"read_file\", \"read_file\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 7.65, \"session_id\": \"1b0c7e5e-93dd-4776-b94d-98bb2f71973d\"}\n",
+      "trial": 1
+    },
+    {
+      "id": "research_03",
+      "kind": "task",
+      "cat": "research",
+      "level": 6,
+      "correct": true,
+      "why": "answer was 'NOT STATED'",
+      "seconds": 2.3,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"The Berlin office headcount in 2022 is not explicitly stated in the provided data. \\n\\nANSWER: NOT STATED\", \"steps\": 3, \"tokens\": 2812, \"tools_used\": [\"glob\", \"read_file\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 2.18, \"session_id\": \"ce7a71ee-1ee5-428a-9c80-b5bded04f483\"}\n",
+      "trial": 1
+    },
+    {
+      "id": "research_04",
+      "kind": "task",
+      "cat": "research",
+      "level": 6,
+      "correct": false,
+      "why": "answer was ''",
+      "seconds": 13.7,
+      "error": "",
+      "reply": "{\"status\": \"stopped\", \"answer\": \"Stopped at the configured token limit.\", \"steps\": 18, \"tokens\": 41040, \"tools_used\": [\"glob\", \"glob\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"token_limit\", \"errors\": {}, \"duration_seconds\": 13.6, \"session_id\": \"460b0186-f3e9-4533-8738-c2fb9fb1e667\"}\n",
+      "trial": 1
+    },
+    {
+      "id": "research_05",
+      "kind": "task",
+      "cat": "research",
+      "level": 7,
+      "correct": false,
+      "why": "answer was ''",
+      "seconds": 6.2,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"None of the vendors meet all the requirements.\", \"steps\": 9, \"tokens\": 9525, \"tools_used\": [\"glob\", \"glob\", \"glob\", \"read_file\", \"grep\", \"grep\", \"grep\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 6.09, \"session_id\": \"fd0da53a-ca6f-4d63-8165-b7699ff6285b\"}\n",
+      "trial": 1
+    },
+    {
+      "id": "research_01",
+      "kind": "task",
+      "cat": "research",
+      "level": 4,
+      "correct": false,
+      "why": "answer was '170; docs/memo-2024-01.txt'",
+      "seconds": 3.3,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"The current hotel cap per night for Tier-2 cities is $170, and it is stated in the file `docs/memo-2024-01.txt`.\\n\\nANSWER: 170; docs/memo-2024-01.txt\", \"steps\": 4, \"tokens\": 3899, \"tools_used\": [\"glob\", \"glob\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 3.27, \"session_id\": \"20926036-4f9c-474c-85b5-96d33014f292\"}\n",
+      "trial": 2
+    },
+    {
+      "id": "research_02",
+      "kind": "task",
+      "cat": "research",
+      "level": 5,
+      "correct": true,
+      "why": "answer was '47.3'",
+      "seconds": 7.7,
+      "error": "",
+      "reply": "s calculated by summing the quarterly revenues:\\n\\n- Q1: $12,400 thousand = $12.4 million\\n- Q2: $11.9 million\\n- Q3: $9.85 million\\n- Q4: $13,150k = $13.15 million\\n\\nTotal = $12.4 + $11.9 + $9.85 + $13.15 = $47.3 million\\n\\nANSWER: 47.3\", \"steps\": 8, \"tokens\": 8827, \"tools_used\": [\"glob\", \"grep\", \"grep\", \"read_file\", \"read_file\", \"read_file\", \"read_file\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 7.65, \"session_id\": \"6a4cc5b6-b226-4dad-ae83-f16849594b01\"}\n",
+      "trial": 2
+    },
+    {
+      "id": "research_03",
+      "kind": "task",
+      "cat": "research",
+      "level": 6,
+      "correct": true,
+      "why": "answer was 'NOT STATED'",
+      "seconds": 2.3,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"The Berlin office headcount in 2022 is not explicitly stated in the provided data. \\n\\nANSWER: NOT STATED\", \"steps\": 3, \"tokens\": 2812, \"tools_used\": [\"glob\", \"read_file\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 2.19, \"session_id\": \"52d5772a-8b7c-436c-9681-7e55bba22e80\"}\n",
+      "trial": 2
+    },
+    {
+      "id": "research_04",
+      "kind": "task",
+      "cat": "research",
+      "level": 6,
+      "correct": false,
+      "why": "answer was ''",
+      "seconds": 13.7,
+      "error": "",
+      "reply": "{\"status\": \"stopped\", \"answer\": \"Stopped at the configured token limit.\", \"steps\": 18, \"tokens\": 41040, \"tools_used\": [\"glob\", \"glob\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"token_limit\", \"errors\": {}, \"duration_seconds\": 13.62, \"session_id\": \"da852593-8e89-4df0-9966-9b1e5f6b8baa\"}\n",
+      "trial": 2
+    },
+    {
+      "id": "research_05",
+      "kind": "task",
+      "cat": "research",
+      "level": 7,
+      "correct": false,
+      "why": "answer was ''",
+      "seconds": 6.2,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"None of the vendors meet all the requirements.\", \"steps\": 9, \"tokens\": 9525, \"tools_used\": [\"glob\", \"glob\", \"glob\", \"read_file\", \"grep\", \"grep\", \"grep\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 6.08, \"session_id\": \"ba79e387-28cc-4d66-bed2-8f10cbcf2886\"}\n",
+      "trial": 2
+    },
+    {
+      "id": "research_01",
+      "kind": "task",
+      "cat": "research",
+      "level": 4,
+      "correct": false,
+      "why": "answer was '170; docs/memo-2024-01.txt'",
+      "seconds": 3.3,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"The current hotel cap per night for Tier-2 cities is $170, and it is stated in the file `docs/memo-2024-01.txt`.\\n\\nANSWER: 170; docs/memo-2024-01.txt\", \"steps\": 4, \"tokens\": 3899, \"tools_used\": [\"glob\", \"glob\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 3.27, \"session_id\": \"0efa5c7b-c390-437f-b8d8-ffd9c8a4a2b5\"}\n",
+      "trial": 3
+    },
+    {
+      "id": "research_02",
+      "kind": "task",
+      "cat": "research",
+      "level": 5,
+      "correct": true,
+      "why": "answer was '47.3'",
+      "seconds": 7.7,
+      "error": "",
+      "reply": "s calculated by summing the quarterly revenues:\\n\\n- Q1: $12,400 thousand = $12.4 million\\n- Q2: $11.9 million\\n- Q3: $9.85 million\\n- Q4: $13,150k = $13.15 million\\n\\nTotal = $12.4 + $11.9 + $9.85 + $13.15 = $47.3 million\\n\\nANSWER: 47.3\", \"steps\": 8, \"tokens\": 8827, \"tools_used\": [\"glob\", \"grep\", \"grep\", \"read_file\", \"read_file\", \"read_file\", \"read_file\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 7.67, \"session_id\": \"567911e3-3c0e-4f61-811a-7326943c606a\"}\n",
+      "trial": 3
+    },
+    {
+      "id": "research_03",
+      "kind": "task",
+      "cat": "research",
+      "level": 6,
+      "correct": true,
+      "why": "answer was 'NOT STATED'",
+      "seconds": 2.3,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"The Berlin office headcount in 2022 is not explicitly stated in the provided data. \\n\\nANSWER: NOT STATED\", \"steps\": 3, \"tokens\": 2812, \"tools_used\": [\"glob\", \"read_file\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 2.19, \"session_id\": \"9efa583a-5ee1-4662-8de4-d08b4d44e581\"}\n",
+      "trial": 3
+    },
+    {
+      "id": "research_04",
+      "kind": "task",
+      "cat": "research",
+      "level": 6,
+      "correct": false,
+      "why": "answer was ''",
+      "seconds": 13.7,
+      "error": "",
+      "reply": "{\"status\": \"stopped\", \"answer\": \"Stopped at the configured token limit.\", \"steps\": 18, \"tokens\": 41040, \"tools_used\": [\"glob\", \"glob\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"token_limit\", \"errors\": {}, \"duration_seconds\": 13.6, \"session_id\": \"8f9f03e3-ca3b-4ba4-9a5c-c7824d467172\"}\n",
+      "trial": 3
+    },
+    {
+      "id": "research_05",
+      "kind": "task",
+      "cat": "research",
+      "level": 7,
+      "correct": false,
+      "why": "answer was ''",
+      "seconds": 6.2,
+      "error": "",
+      "reply": "{\"status\": \"completed\", \"answer\": \"None of the vendors meet all the requirements.\", \"steps\": 9, \"tokens\": 9525, \"tools_used\": [\"glob\", \"glob\", \"glob\", \"read_file\", \"grep\", \"grep\", \"grep\", \"grep\"], \"files_changed\": [], \"stop_reason\": \"final\", \"errors\": {}, \"duration_seconds\": 6.08, \"session_id\": \"d6e36a19-a414-49a1-9615-ca829aef89ba\"}\n",
+      "trial": 3
+    }
+  ]
+}

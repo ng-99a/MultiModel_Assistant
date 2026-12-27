@@ -1,0 +1,54 @@
+{
+  "label": "qwen3-8b-pilot-fixed",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 30",
+  "model": "qwen3:8b",
+  "seed": "0",
+  "fingerprint": "f16cfe7885ccb751",
+  "trials": 1,
+  "errors": 1,
+  "results": {
+    "task": {
+      "n": 1,
+      "solved": 0,
+      "ci95": [
+        0.0,
+        0.793
+      ],
+      "solved_per_trial": [
+        0
+      ],
+      "mean_solved": 0,
+      "flaky": [],
+      "by_cat": {
+        "code": {
+          "solved": 0,
+          "n": 1
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 20.6,
+    "median_seconds": 20.6,
+    "p90_seconds": 20.6,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 15:30:16",
+  "items": [
+    {
+      "id": "code_01",
+      "kind": "task",
+      "cat": "code",
+      "level": 3,
+      "correct": false,
+      "why": "changed things the task did not ask for: ['.sim', '.sim/checkpoints', '.sim/checkpoints/41140be7-e840-4b3d-a5c6-a297dee95918', '.sim/checkpoints/41140be7-e840-4b3d-a5c6-a297dee95918/journal.jsonl']",
+      "seconds": 20.6,
+      "error": "session_id=41140be7-e840-4b3d-a5c6-a297dee95918",
+      "reply": "{\"status\": \"stopped\", \"answer\": \"Stopped at the configured token limit.\", \"steps\": 8, \"tokens\": 10990, \"tools_used\": [\"read_file\", \"edit_file\", \"grep\", \"write_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\"], \"files_changed\": [\"mathutil.py\"], \"stop_reason\": \"token_limit\", \"errors\": {\"tool\": 5}, \"duration_seconds\": 20.5, \"session_id\": \"41140be7-e840-4b3d-a5c6-a297dee95918\"}\n",
+      "trial": 1
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 import ast
 import hashlib
 import difflib
+import errno
 import os
 import pathlib
 import re
@@ -277,6 +278,65 @@ class AgentTools:
         self.files_changed.add(path)
         return f"created {path}"
 
+    def move_file(self, src: str, dst: str) -> str:
+        source = self._path(src, for_write=True)
+        destination = self._path(dst, for_write=True)
+        if source == destination:
+            raise AgentToolError("source and destination must be different paths")
+        if not source.is_file():
+            raise AgentToolError(f"not an existing regular file: {src}")
+        if source.stat().st_size > _MAX_CHANGE_BYTES:
+            raise AgentToolError("file exceeds the 10 MB move limit")
+        if destination.exists() or destination.is_symlink():
+            raise AgentToolError(f"move_file refuses to overwrite an existing path: {dst}")
+        if not source.parent.is_dir():
+            raise AgentToolError(f"source parent is not a directory: {src}")
+        content = source.read_bytes()
+        created_dirs = []
+        parent = destination.parent
+        while parent != self.root and not parent.exists():
+            created_dirs.append(parent.relative_to(self.root).as_posix())
+            parent = parent.parent
+        if not parent.is_dir():
+            raise AgentToolError(f"destination parent is not a directory: {dst}")
+        created_dirs.reverse()
+        if self.on_change:
+            if self.on_change(src, content, b"") is False:
+                raise AgentToolError(f"change was not approved: {src}")
+            if self.on_change(dst, None, content) is False:
+                raise AgentToolError(f"change was not approved: {dst}")
+        operation = self.checkpoints.checkpoint([src, dst], created_dirs) if self.checkpoints else None
+        try:
+            for relative in created_dirs:
+                (self.root / relative).mkdir()
+            os.link(source, destination, follow_symlinks=False)
+            source.unlink()
+            for directory in {source.parent, destination.parent}:
+                descriptor = os.open(directory, os.O_RDONLY)
+                try:
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
+        except OSError as exc:
+            if operation:
+                self.checkpoints.undo()
+            else:
+                for relative in reversed(created_dirs):
+                    directory = self.root / relative
+                    if directory.is_dir() and not directory.is_symlink():
+                        try:
+                            directory.rmdir()
+                        except OSError as cleanup_error:
+                            if cleanup_error.errno not in {errno.ENOTEMPTY, errno.EEXIST}:
+                                raise AgentToolError(
+                                    f"move failed and could not clean up {relative}: {cleanup_error}"
+                                ) from cleanup_error
+            raise AgentToolError(f"could not move {src} to {dst}: {exc}") from exc
+        if operation:
+            self.checkpoints.commit(operation)
+        self.files_changed.update((src, dst))
+        return f"moved {src} to {dst}"
+
     def _skip_path(self, relative: pathlib.PurePath) -> bool:
         normalized = relative.as_posix()
         return (
@@ -507,6 +567,8 @@ class AgentTools:
             return self.edit_file(**args)
         if name == "write_file":
             return self.write_file(**args)
+        if name == "move_file":
+            return self.move_file(**args)
         if name == "bash":
             return self.bash(**args)
         raise AgentToolError(f"tool is not executable: {name}")

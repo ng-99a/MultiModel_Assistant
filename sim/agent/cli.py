@@ -21,7 +21,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--resume", metavar="ID", help="resume a saved session by ID")
     parser.add_argument("--session-id", help="choose the UUID for a new session")
     parser.add_argument("--repo", default=".", help="repository directory")
-    parser.add_argument("--model", default="qwen3:8b", help="configured local model")
+    parser.add_argument("--model", default="loyal", help="configured local model")
+    parser.add_argument("--model-base-url", help="loopback OpenAI-compatible endpoint override")
+    parser.add_argument("--no-bash", action="store_true", help="deny the bash tool")
     parser.add_argument("--yes", action="store_true", help="approve write and command tools")
     parser.add_argument(
         "--mode",
@@ -46,6 +48,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(f"session_id={store.session_id}", file=sys.stderr)
         rules = load_rules(repo)
+        if args.no_bash:
+            rules["deny_tools"].append("bash")
         sandbox_verified = False
         if args.mode == "sandbox-auto":
             sandbox_verified, reason = sandbox_self_test()
@@ -70,7 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             task_path = pathlib.Path(args.task).resolve(strict=True)
             task = task_path.read_text(encoding="utf-8")
-        model = ModelIO(args.model)
+        model = ModelIO(args.model, base_url=args.model_base_url)
         result = AgentLoop(
             model,
             tools,
@@ -93,6 +97,5 @@ def main(argv: Sequence[str] | None = None) -> int:
     ) as exc:
         print(json.dumps({"status": "error", "stop_reason": "setup_error", "error": str(exc)}))
         return 1
-    result["answer"] = result["answer"][:2000]
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result["status"] == "completed" else 1

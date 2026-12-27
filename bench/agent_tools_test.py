@@ -2,10 +2,12 @@
 import pathlib
 import sys
 import tempfile
+import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim"))
 from agent.tools import AgentToolError, AgentTools
+from agent.checkpoints import CheckpointManager
 
 
 def check(name, condition):
@@ -95,6 +97,31 @@ def test_write_file():
         raises(AgentToolError, lambda: tools.write_file("src/new.txt", "overwrite"), "write_file refuses overwrite")
 
 
+def test_move_file():
+    with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as outside:
+        root = pathlib.Path(temp)
+        source = root / "report.txt"
+        source.write_text("report contents\n", encoding="utf-8")
+        manager = CheckpointManager(root, str(uuid.uuid4()))
+        tools = AgentTools(root, manager)
+        check(
+            "move_file moves a file into a new in-repository directory",
+            tools.move_file("report.txt", "archive/report.txt") == "moved report.txt to archive/report.txt"
+            and not source.exists()
+            and (root / "archive/report.txt").read_text(encoding="utf-8") == "report contents\n",
+        )
+        manager.undo()
+        check(
+            "move_file checkpoint undo restores file and removes newly created directories",
+            source.read_text(encoding="utf-8") == "report contents\n"
+            and not (root / "archive").exists(),
+        )
+        raises(AgentToolError, lambda: tools.move_file("report.txt", "../outside.txt"), "move_file refuses outside-repo destinations")
+        (pathlib.Path(outside) / "external.txt").write_text("outside", encoding="utf-8")
+        (root / "external-link").symlink_to(pathlib.Path(outside) / "external.txt")
+        raises(AgentToolError, lambda: tools.move_file("external-link", "inside.txt"), "move_file refuses source symlinks")
+
+
 def test_bash():
     with tempfile.TemporaryDirectory() as temp:
         root = pathlib.Path(temp)
@@ -130,6 +157,7 @@ TESTS = {
     "grep": test_grep,
     "edit_file": test_edit_file,
     "write_file": test_write_file,
+    "move_file": test_move_file,
     "bash": test_bash,
 }
 selected = sys.argv[1:] or list(TESTS)

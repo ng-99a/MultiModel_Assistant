@@ -20,6 +20,7 @@ TOOL_DESCRIPTIONS = {
     "grep": "Search repository text with ripgrep; results are capped and secrets are redacted.",
     "edit_file": "Replace an exact unique string in an existing file; Python syntax is checked.",
     "write_file": "Create a new file only; existing files are never overwritten.",
+    "move_file": "Move one regular file to a new path inside the repository; the move is checkpointed and undoable.",
     "bash": "Run a command in a Bubblewrap copy with no network; safe file changes are copied back.",
 }
 
@@ -69,6 +70,9 @@ class ModelIO:
         self.native_tools = bool(entry.get("native_tools", False))
         self.ctx = int(entry.get("ctx", 8192))
         self.nothink = bool(entry.get("nothink", False))
+        self.api = entry.get("api", "openai") if base_url is None else "openai"
+        self.temperature = float(entry.get("temperature", 0))
+        self.presence_penalty = entry.get("presence_penalty")
         if self.ctx < 1:
             raise ModelIOError("model context size must be positive")
 
@@ -95,12 +99,31 @@ class ModelIO:
         timeout: int = 120,
     ) -> dict[str, Any]:
         conversation = [dict(message) for message in messages]
-        if self.nothink:
+        if self.nothink and self.api != "ollama":
             for message in reversed(conversation):
                 if message.get("role") == "user" and isinstance(message.get("content"), str):
                     if not message["content"].endswith(" /no_think"):
                         message["content"] += " /no_think"
                     break
+        if self.api == "ollama":
+            full_prompt = "\n".join(str(message.get("content") or "") for message in conversation)
+            if pool.SECRET.search(full_prompt) or pool.PRIVATE.search(full_prompt):
+                raise pool.PoolError(
+                    "blocked: prompt looks private (secret, password, audio or speaker data); not sent to any cloud API"
+                )
+            try:
+                return models.ollama_chat(
+                    self.model_name,
+                    conversation,
+                    max_tokens=min(max_tokens, self.ctx),
+                    timeout=timeout,
+                    tools=_tool_definitions() if self.native_tools else None,
+                    base_url=self.base_url,
+                )
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise pool.PoolError(
+                    f"Ollama request failed: {type(exc).__name__}"
+                ) from exc
         result = self.pool.ask(
             "",
             task="fast",
@@ -109,6 +132,8 @@ class ModelIO:
             candidates=[("agent-local", self.model_name)],
             messages=conversation,
             tools=_tool_definitions() if self.native_tools else None,
+            temperature=self.temperature,
+            presence_penalty=self.presence_penalty,
         )
         message = {"role": "assistant", "content": result["text"] or None}
         if result["tool_calls"]:

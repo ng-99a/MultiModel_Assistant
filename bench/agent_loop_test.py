@@ -14,6 +14,8 @@ from agent.loop import AgentLoop
 from agent.permissions import Permissions
 from agent.tools import AgentTools
 from agent.modelio import ModelIO
+import models
+import pool
 
 MUTATION = sys.argv[1] if len(sys.argv) > 1 else ""
 if MUTATION == "--mutate-no-permissions":
@@ -97,6 +99,40 @@ def server_with(script):
     return server, ScriptHandler
 
 
+class OllamaHandler(http.server.BaseHTTPRequestHandler):
+    request = None
+    path = None
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        type(self).path = self.path
+        type(self).request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        body = json.dumps({
+            "model": "qwen3:8b",
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": "read-ollama",
+                    "function": {
+                        "index": 0,
+                        "name": "read_file",
+                        "arguments": {"path": "note.txt"},
+                    },
+                }],
+            },
+            "prompt_eval_count": 10,
+            "eval_count": 2,
+        }).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
 def tool_call(name, arguments, call_id="refusal-1"):
     return {
         "role": "assistant",
@@ -147,6 +183,36 @@ with tempfile.TemporaryDirectory() as temp:
     finally:
         server.shutdown()
         server.server_close()
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), OllamaHandler)
+thread = threading.Thread(target=server.serve_forever, daemon=True)
+thread.start()
+original_qwen = models.REG["qwen3:8b"]
+models.REG["qwen3:8b"] = {
+    **original_qwen,
+    "api": "ollama",
+    "base": f"http://127.0.0.1:{server.server_port}/v1",
+    "nothink": True,
+}
+try:
+    model = ModelIO("qwen3:8b")
+    response = model.complete([{"role": "user", "content": "Read note.txt"}])
+    assert OllamaHandler.path == "/api/chat"
+    assert OllamaHandler.request["think"] is False
+    assert OllamaHandler.request["messages"][-1]["content"] == "Read note.txt"
+    assert response["message"]["tool_calls"][0]["function"]["arguments"] == {"path": "note.txt"}
+    assert response["usage"] == {"prompt_tokens": 10, "completion_tokens": 2}
+    previous_request = OllamaHandler.request
+    try:
+        model.complete([{"role": "user", "content": "My password is private."}])
+        raise AssertionError("private prompt should be blocked")
+    except pool.PoolError as exc:
+        assert "prompt looks private" in str(exc)
+    assert OllamaHandler.request is previous_request
+finally:
+    models.REG["qwen3:8b"] = original_qwen
+    server.shutdown()
+    server.server_close()
 
 test_refusal("delete_file", {"path": "note.txt"}, "Permission denied: delete_file is always denied")
 test_refusal("read_file", {"path": "../secret"}, "Tool refused or failed: path must stay inside")

@@ -4,11 +4,13 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "sim")]
 import pool
 MUT = sys.argv[2] if len(sys.argv) > 2 and sys.argv[1] == "--mutate" else None
 hits = collections.Counter()
+requests = []
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         key = self.headers["Authorization"].split()[-1]; body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         hits[key] += 1
+        requests.append(body)
         def out(code, txt, hdr=None):
             self.send_response(code); [self.send_header(k, v) for k, v in (hdr or {}).items()]; self.end_headers(); self.wfile.write(txt.encode())
         if key.startswith("pay"): return out(402, "payment method required")
@@ -87,6 +89,9 @@ check("secrets/private prompts blocked, nothing sent", blocked == 3 and hits["go
 P = mk(cfg(a={"base_url": base, "keys": ["dead5", "goodL"]})); P.ask("hi", task="fast")
 raw = P.sp.read_text(); P2 = pool.Pool(P.cfg, P.sp, clock)
 check("state saved without key text; dead flag persists", "dead5" not in raw and "goodL" not in raw and P2._s("a/1")["dead"])
+P = mk(cfg(a={"base_url": base, "keys": ["goodQ"]}))
+P.ask("hi", task="fast", temperature=1.0, presence_penalty=1.5)
+check("per-model sampling options are sent", requests[-1]["temperature"] == 1.0 and requests[-1]["presence_penalty"] == 1.5)
 check("task kinds", [pool.kind_of(x) for x in ("write a python function to sort", "prove that sqrt 2 is irrational", "what is the capital of France")] == ["code", "reason", "fast"])
 print(f"pool: {sum(ok for _, ok in res)}/{len(res)}")
 sys.exit(0 if all(ok for _, ok in res) else 1)

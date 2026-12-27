@@ -12,7 +12,7 @@ from typing import Any
 
 
 READ_TOOLS = {"read_file", "glob", "grep"}
-WRITE_TOOLS = {"edit_file", "write_file", "bash"}
+WRITE_TOOLS = {"edit_file", "write_file", "move_file", "bash"}
 DENIED_TOOLS = {"delete_file"}
 MODES = {"plan", "default", "accept-edits", "sandbox-auto"}
 DEFAULT_PROTECTED_PATHS = (".git", ".env", ".env.*", "state", ".sim", "sim/pool.json")
@@ -190,20 +190,27 @@ class Permissions:
             return False, f"{name} is denied by .sim/permissions.json"
         if name not in READ_TOOLS | WRITE_TOOLS:
             return False, f"tool is not allowed: {name}"
-        path = args.get("path") if isinstance(args, dict) else None
+        paths = []
+        if isinstance(args, dict):
+            if name == "move_file":
+                paths = [args.get("src"), args.get("dst")]
+            else:
+                paths = [args.get("path")]
         if name == "grep":
-            path = args.get("path", ".") if isinstance(args, dict) else "."
-        if isinstance(path, str) and self.path_is_protected(path):
-            return False, f"path is protected by agent safety rules: {path}"
+            paths = [args.get("path", ".")] if isinstance(args, dict) else ["."]
+        for path in paths:
+            if isinstance(path, str) and self.path_is_protected(path):
+                return False, f"path is protected by agent safety rules: {path}"
         if name in READ_TOOLS:
             return True, ""
-        if isinstance(path, str) and self.path_is_read_only(path):
-            return False, f"path is read-only by .sim/permissions.json: {path}"
+        for path in paths:
+            if isinstance(path, str) and self.path_is_read_only(path):
+                return False, f"path is read-only by .sim/permissions.json: {path}"
         if self.mode == "plan":
             return False, "plan mode is read-only"
         if self.mode == "sandbox-auto":
             return True, ""
-        if self.mode == "accept-edits" and name in {"edit_file", "write_file"}:
+        if self.mode == "accept-edits" and name in {"edit_file", "write_file", "move_file"}:
             return True, ""
         if self.yes:
             return True, ""

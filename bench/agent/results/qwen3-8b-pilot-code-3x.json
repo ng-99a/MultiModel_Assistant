@@ -1,0 +1,80 @@
+{
+  "label": "Qwen3:8b pilot; max 15 steps, 120s, 12K tokens",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 15 --max-wall-time 120 --max-tokens 12000",
+  "model": "",
+  "seed": "0",
+  "fingerprint": "814230005101cf6f",
+  "trials": 3,
+  "errors": 0,
+  "results": {
+    "task": {
+      "n": 1,
+      "solved": 0,
+      "ci95": [
+        0.0,
+        0.793
+      ],
+      "solved_per_trial": [
+        0,
+        0,
+        0
+      ],
+      "mean_solved": 0,
+      "flaky": [],
+      "by_cat": {
+        "code": {
+          "solved": 0,
+          "n": 1
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 31.2,
+    "median_seconds": 10.4,
+    "p90_seconds": 10.4,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 16:25:44",
+  "items": [
+    {
+      "id": "code_01",
+      "kind": "task",
+      "cat": "code",
+      "level": 3,
+      "correct": false,
+      "why": "Traceback (most recent call last):\n  File \"<stdin>\", line 8, in <module>\n  File \"/workspace/mathutil.py\", line 5, in moving_average\n    out.append(sum(xs[i:i + k]) / k)\n               ~~~~~~~~~~~~~~~~~^~~\nZeroDivisionError: division by zero",
+      "seconds": 10.4,
+      "error": "",
+      "reply": "Stopped at the configured token limit.",
+      "trial": 1
+    },
+    {
+      "id": "code_01",
+      "kind": "task",
+      "cat": "code",
+      "level": 3,
+      "correct": false,
+      "why": "Traceback (most recent call last):\n  File \"<stdin>\", line 8, in <module>\n  File \"/workspace/mathutil.py\", line 5, in moving_average\n    out.append(sum(xs[i:i + k]) / k)\n               ~~~~~~~~~~~~~~~~~^~~\nZeroDivisionError: division by zero",
+      "seconds": 10.4,
+      "error": "",
+      "reply": "Stopped at the configured token limit.",
+      "trial": 2
+    },
+    {
+      "id": "code_01",
+      "kind": "task",
+      "cat": "code",
+      "level": 3,
+      "correct": false,
+      "why": "Traceback (most recent call last):\n  File \"<stdin>\", line 8, in <module>\n  File \"/workspace/mathutil.py\", line 5, in moving_average\n    out.append(sum(xs[i:i + k]) / k)\n               ~~~~~~~~~~~~~~~~~^~~\nZeroDivisionError: division by zero",
+      "seconds": 10.4,
+      "error": "",
+      "reply": "Stopped at the configured token limit.",
+      "trial": 3
+    }
+  ]
+}

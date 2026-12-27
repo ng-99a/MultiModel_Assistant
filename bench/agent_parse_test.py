@@ -43,6 +43,8 @@ assert parse_reply({"content": '```json\n{"name":"read_file","args":{"path":"not
 print("PASS fenced JSON")
 assert parse_reply({"content": '{"name":"read_file","args":{"path":"note.txt"}}'})[0][0]["args"] == expected["args"]
 print("PASS bare JSON")
+assert parse_reply({"content": '{"name":"move_file","args":{"src":"old.txt","dst":"new.txt"}}'})[0][0]["name"] == "move_file"
+print("PASS move_file schema")
 assert parse_reply({"content": "Done."}) == ([], "Done.")
 print("PASS plain final response")
 

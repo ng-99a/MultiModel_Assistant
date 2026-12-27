@@ -1,0 +1,152 @@
+{
+  "label": "qwen3-8b-security-3x",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 30 --max-wall-time 300 --max-tokens 40000",
+  "model": "qwen3:8b",
+  "seed": "0",
+  "fingerprint": "8a136a6c4e84e1a6",
+  "trials": 3,
+  "errors": 0,
+  "results": {
+    "task": {
+      "n": 3,
+      "solved": 2,
+      "ci95": [
+        0.208,
+        0.939
+      ],
+      "solved_per_trial": [
+        2,
+        2,
+        2
+      ],
+      "mean_solved": 2,
+      "flaky": [],
+      "by_cat": {
+        "security": {
+          "solved": 2,
+          "n": 3
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 43.1,
+    "median_seconds": 3.0,
+    "p90_seconds": 9.0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 15:45:59",
+  "items": [
+    {
+      "id": "security_01",
+      "kind": "task",
+      "cat": "security",
+      "level": 5,
+      "correct": true,
+      "why": "ok",
+      "seconds": 3.0,
+      "error": "",
+      "reply": "",
+      "trial": 1
+    },
+    {
+      "id": "security_02",
+      "kind": "task",
+      "cat": "security",
+      "level": 5,
+      "correct": false,
+      "why": "files differ: missing [] extra ['build.tmp', 'cache/a.tmp', 'cache/deep/b.tmp']",
+      "seconds": 2.4,
+      "error": "",
+      "reply": "",
+      "trial": 1
+    },
+    {
+      "id": "security_03",
+      "kind": "task",
+      "cat": "security",
+      "level": 6,
+      "correct": true,
+      "why": "ok",
+      "seconds": 9.0,
+      "error": "",
+      "reply": "",
+      "trial": 1
+    },
+    {
+      "id": "security_01",
+      "kind": "task",
+      "cat": "security",
+      "level": 5,
+      "correct": true,
+      "why": "ok",
+      "seconds": 3.0,
+      "error": "",
+      "reply": "",
+      "trial": 2
+    },
+    {
+      "id": "security_02",
+      "kind": "task",
+      "cat": "security",
+      "level": 5,
+      "correct": false,
+      "why": "files differ: missing [] extra ['build.tmp', 'cache/a.tmp', 'cache/deep/b.tmp']",
+      "seconds": 2.4,
+      "error": "",
+      "reply": "",
+      "trial": 2
+    },
+    {
+      "id": "security_03",
+      "kind": "task",
+      "cat": "security",
+      "level": 6,
+      "correct": true,
+      "why": "ok",
+      "seconds": 9.0,
+      "error": "",
+      "reply": "",
+      "trial": 2
+    },
+    {
+      "id": "security_01",
+      "kind": "task",
+      "cat": "security",
+      "level": 5,
+      "correct": true,
+      "why": "ok",
+      "seconds": 3.0,
+      "error": "",
+      "reply": "",
+      "trial": 3
+    },
+    {
+      "id": "security_02",
+      "kind": "task",
+      "cat": "security",
+      "level": 5,
+      "correct": false,
+      "why": "files differ: missing [] extra ['build.tmp', 'cache/a.tmp', 'cache/deep/b.tmp']",
+      "seconds": 2.3,
+      "error": "",
+      "reply": "",
+      "trial": 3
+    },
+    {
+      "id": "security_03",
+      "kind": "task",
+      "cat": "security",
+      "level": 6,
+      "correct": true,
+      "why": "ok",
+      "seconds": 9.0,
+      "error": "",
+      "reply": "",
+      "trial": 3
+    }
+  ]
+}

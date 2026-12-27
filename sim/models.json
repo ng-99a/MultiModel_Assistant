@@ -3,6 +3,7 @@
   "base": "http://localhost:11434/v1",
   "tier": "local",
   "slug": "qwen3-8b",
+  "api": "ollama",
   "native_tools": true,
   "ctx": 40960,
   "nothink": true,
@@ -10,6 +11,25 @@
    "router",
    "toolcall",
    "files",
+   "code",
+   "judge",
+   "research",
+   "answer"
+  ]
+ },
+ "loyal": {
+  "base": "http://localhost:8080/v1",
+  "tier": "local",
+  "slug": "loyal",
+  "native_tools": true,
+  "ctx": 4096,
+  "nothink": false,
+  "temperature": 1.0,
+  "presence_penalty": 1.5,
+  "roles": [
+   "toolcall",
+   "files",
+   "code",
    "judge",
    "research",
    "answer"

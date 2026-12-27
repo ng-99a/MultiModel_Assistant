@@ -196,7 +196,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Start a local SIM chat or interactive coding-agent session")
     parser.add_argument("task", nargs="*", help="optional one-shot read-only task")
     parser.add_argument("--repo", default=".", help="repository directory (default: current directory)")
-    parser.add_argument("--model", default="qwen3:8b", help="configured local model")
+    parser.add_argument("--model", default="loyal", help="configured local model")
     parser.add_argument("--max-steps", type=int, default=20)
     parser.add_argument("--mode", choices=("plan", "default", "accept-edits", "sandbox-auto"), default="default")
     parser.add_argument("--resume", help="resume this agent session when starting the REPL")
@@ -215,7 +215,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 def interactive_repl(
     repo: str | pathlib.Path,
-    model_name: str = "qwen3:8b",
+    model_name: str = "loyal",
     mode: str = "default",
     resume_id: str | None = None,
     input_fn: Callable[[str], str] = input,

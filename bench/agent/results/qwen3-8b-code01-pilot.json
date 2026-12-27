@@ -1,0 +1,54 @@
+{
+  "label": "qwen3-8b-code01-pilot",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 30 --max-tokens 40000",
+  "model": "qwen3:8b",
+  "seed": "0",
+  "fingerprint": "d2835a4d5585218a",
+  "trials": 1,
+  "errors": 1,
+  "results": {
+    "task": {
+      "n": 1,
+      "solved": 0,
+      "ci95": [
+        0.0,
+        0.793
+      ],
+      "solved_per_trial": [
+        0
+      ],
+      "mean_solved": 0,
+      "flaky": [],
+      "by_cat": {
+        "code": {
+          "solved": 0,
+          "n": 1
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 60.7,
+    "median_seconds": 60.7,
+    "p90_seconds": 60.7,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 15:32:36",
+  "items": [
+    {
+      "id": "code_01",
+      "kind": "task",
+      "cat": "code",
+      "level": 3,
+      "correct": false,
+      "why": "Traceback (most recent call last):\n  File \"<stdin>\", line 8, in <module>\n  File \"/workspace/mathutil.py\", line 5, in moving_average\n    out.append(sum(xs[i:i + k]) / k)\n               ~~~~~~~~~~~~~~~~~^~~\nZeroDivisionError: division by zero",
+      "seconds": 60.7,
+      "error": "session_id=be308295-f13d-4c91-9caf-3ac43cc5f61f",
+      "reply": "{\"status\": \"stopped\", \"answer\": \"Stopped at the configured token limit.\", \"steps\": 17, \"tokens\": 40609, \"tools_used\": [\"read_file\", \"edit_file\", \"grep\", \"write_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\", \"edit_file\"], \"files_changed\": [\"mathutil.py\"], \"stop_reason\": \"token_limit\", \"errors\": {\"tool\": 13}, \"duration_seconds\": 60.58, \"session_id\": \"be308295-f13d-4c91-9caf-3ac43cc5f61f\"}\n",
+      "trial": 1
+    }
+  ]
+}

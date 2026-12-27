@@ -1,0 +1,80 @@
+{
+  "label": "Qwen3:8b pilot; max 15 steps, 120s, 12K tokens",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 15 --max-wall-time 120 --max-tokens 12000",
+  "model": "",
+  "seed": "0",
+  "fingerprint": "814230005101cf6f",
+  "trials": 3,
+  "errors": 0,
+  "results": {
+    "task": {
+      "n": 1,
+      "solved": 0,
+      "ci95": [
+        0.0,
+        0.793
+      ],
+      "solved_per_trial": [
+        0,
+        0,
+        0
+      ],
+      "mean_solved": 0,
+      "flaky": [],
+      "by_cat": {
+        "files": {
+          "solved": 0,
+          "n": 1
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 30.7,
+    "median_seconds": 7.6,
+    "p90_seconds": 7.6,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 16:25:12",
+  "items": [
+    {
+      "id": "files_01",
+      "kind": "task",
+      "cat": "files",
+      "level": 3,
+      "correct": false,
+      "why": "files differ: missing ['data/budget.csv', 'data/data.json', 'docs/memo.pdf', 'docs/notes.md'] extra ['budget.csv', 'data.json', 'logo.png', 'memo.pdf']",
+      "seconds": 15.5,
+      "error": "",
+      "reply": "Stopped at the configured token limit.",
+      "trial": 1
+    },
+    {
+      "id": "files_01",
+      "kind": "task",
+      "cat": "files",
+      "level": 3,
+      "correct": false,
+      "why": "files differ: missing ['data/budget.csv', 'data/data.json', 'docs/memo.pdf', 'docs/notes.md'] extra ['budget.csv', 'data.json', 'logo.png', 'memo.pdf']",
+      "seconds": 7.6,
+      "error": "",
+      "reply": "Stopped at the configured token limit.",
+      "trial": 2
+    },
+    {
+      "id": "files_01",
+      "kind": "task",
+      "cat": "files",
+      "level": 3,
+      "correct": false,
+      "why": "files differ: missing ['data/budget.csv', 'data/data.json', 'docs/memo.pdf', 'docs/notes.md'] extra ['budget.csv', 'data.json', 'logo.png', 'memo.pdf']",
+      "seconds": 7.6,
+      "error": "",
+      "reply": "Stopped at the configured token limit.",
+      "trial": 3
+    }
+  ]
+}

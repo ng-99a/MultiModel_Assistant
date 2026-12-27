@@ -25,6 +25,19 @@ def test_write_asks():
     allowed, reason = permissions.authorize({"name": "edit_file"})
     check("writes are denied without approval", not allowed and "approval required" in reason)
     check("yes authorizes write tools", Permissions(yes=True).authorize({"name": "edit_file"}) == (True, ""))
+    check(
+        "yes authorizes checkpointed moves",
+        Permissions(yes=True).authorize({"name": "move_file", "args": {"src": "a.txt", "dst": "b.txt"}})[0],
+    )
+    move_permissions = Permissions(yes=True, rules={
+        "deny_tools": [],
+        "protected_paths": ["private/**"],
+        "read_only_paths": [],
+    })
+    check(
+        "move_file refuses protected source and destination paths",
+        not move_permissions.authorize({"name": "move_file", "args": {"src": "a.txt", "dst": "private/b.txt"}})[0],
+    )
 
 
 def test_delete_denied_even_with_yes():

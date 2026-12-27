@@ -1,4 +1,4 @@
-import json, subprocess, sys
+import json, shutil, subprocess, sys, tempfile
 from common import extract, item
 
 RUN = r'''
@@ -12,11 +12,35 @@ print(json.dumps(out))
 '''
 
 def run(code, name, cases):
+    bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
+    if bwrap is None:
+        raise RuntimeError("bubblewrap unavailable; refusing to execute generated code unsandboxed")
+    payload = json.dumps({"code": code, "name": name, "cases": cases})
     try:
-        p = subprocess.run([sys.executable, "-I", "-c", RUN], input=json.dumps({"code": code, "name": name, "cases": cases}),
-                           capture_output=True, text=True, timeout=10)
-        return json.loads(p.stdout)
-    except Exception:
+        with tempfile.TemporaryDirectory() as cache:
+            cmd = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]
+            for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", sys.base_prefix):
+                cmd += ["--ro-bind-try", path, path]
+            cmd += [
+                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+                "--dir", "/tmp/pycache", "--bind", cache, "/tmp/pycache",
+                "--chdir", "/tmp", sys.executable, "-I", "-X",
+                "pycache_prefix=/tmp/pycache", "-c", RUN,
+            ]
+            result = subprocess.run(
+                cmd,
+                input=payload,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+    except subprocess.TimeoutExpired:
+        return None
+    if result.returncode:
+        return None
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
         return None
 
 # (level, name, signature, spec, gold, cases, forbidden substrings)

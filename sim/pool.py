@@ -117,7 +117,7 @@ class Pool:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
 
-    def ask(self, prompt, task="auto", system=None, max_tokens=2000, timeout=90, allow_private=False, local=None, candidates=None, messages=None, tools=None):
+    def ask(self, prompt, task="auto", system=None, max_tokens=2000, timeout=90, allow_private=False, local=None, candidates=None, messages=None, tools=None, temperature=0, presence_penalty=None):
         """Returns {"text", "provider", "model", "key", "task"}. Raises PoolError when nothing works and no local fallback."""
         msgs = messages or (([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}])
         full_prompt = "\n".join(str(message.get("content") or "") for message in msgs)
@@ -134,9 +134,11 @@ class Pool:
                 if not k:
                     break
                 try:
-                    body = {"model": model, "messages": msgs, "temperature": 0, "max_tokens": max_tokens}
+                    body = {"model": model, "messages": msgs, "temperature": temperature, "max_tokens": max_tokens}
                     if tools:
                         body["tools"] = tools
+                    if presence_penalty is not None:
+                        body["presence_penalty"] = presence_penalty
                     request_timeout = min(self.cfg["providers"][prov].get("timeout", timeout), timeout)
                     r = self._post(self.cfg["providers"][prov]["base_url"], k["key"], body, request_timeout)
                     message = r["choices"][0]["message"]

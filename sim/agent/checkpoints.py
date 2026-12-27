@@ -1,5 +1,6 @@
 """Durable per-operation snapshots and undo for agent file changes."""
 import json
+import errno
 import fcntl
 import os
 import pathlib
@@ -49,10 +50,15 @@ class CheckpointManager:
         self.snapshots = self.directory / "snapshots"
         self.journal = self.directory / "journal.jsonl"
 
-    def checkpoint(self, paths: list[str]) -> str:
+    def checkpoint(self, paths: list[str], created_dirs: list[str] | None = None) -> str:
         unique = sorted(set(paths))
         if not unique:
             raise CheckpointError("cannot checkpoint an empty change set")
+        directories = sorted(set(created_dirs or []), key=lambda path: (path.count("/"), path))
+        for relative in directories:
+            target = self._target(relative)
+            if target.exists() or target.is_symlink():
+                raise CheckpointError(f"directory already exists: {relative}")
         operation_id = str(uuid.uuid4())
         operation_dir = self.snapshots / operation_id
         entries = []
@@ -77,7 +83,10 @@ class CheckpointManager:
                     mode=target.stat().st_mode & 0o777,
                 )
             entries.append(entry)
-        self._append_event({"operation": operation_id, "state": "prepared", "entries": entries})
+        event = {"operation": operation_id, "state": "prepared", "entries": entries}
+        if directories:
+            event["created_dirs"] = directories
+        self._append_event(event)
         return operation_id
 
     def commit(self, operation_id: str) -> None:
@@ -115,6 +124,16 @@ class CheckpointManager:
                     raise CheckpointError(f"cannot undo non-regular file: {entry['path']}")
                 target.unlink()
                 self._sync_directory(target.parent)
+        for relative in reversed(operation.get("created_dirs", [])):
+            directory = self._target(relative)
+            if directory.is_symlink():
+                raise CheckpointError(f"cannot remove created checkpoint directory through symlink: {relative}")
+            if directory.is_dir():
+                try:
+                    directory.rmdir()
+                except OSError as exc:
+                    if exc.errno not in {errno.ENOTEMPTY, errno.EEXIST}:
+                        raise CheckpointError(f"could not remove created directory {relative}: {exc}") from exc
         self._append_event({"operation": operation_id, "state": "undone"})
         return operation_id
 
@@ -203,8 +222,17 @@ class CheckpointManager:
                 raise CheckpointError("checkpoint journal contains an invalid operation ID")
             if state == "prepared":
                 entries = event.get("entries")
-                if operation_id in known or not isinstance(entries, list) or not entries:
+                created_dirs = event.get("created_dirs", [])
+                if (
+                    operation_id in known
+                    or not isinstance(entries, list)
+                    or not entries
+                    or not isinstance(created_dirs, list)
+                    or not all(isinstance(path, str) and path for path in created_dirs)
+                ):
                     raise CheckpointError("checkpoint journal contains an invalid prepared operation")
+                for path in created_dirs:
+                    self._target(path)
                 for entry in entries:
                     if not isinstance(entry, dict) or set(entry) not in (
                         {"path", "existed"},

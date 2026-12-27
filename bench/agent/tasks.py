@@ -88,14 +88,22 @@ def same_tree(wd, expected):
 
 def run_py(wd, code, timeout=60):
     """Run hidden tests against the agent's code. Success needs a one-time token printed by the LAST line, so code
-    that exits early (sys.exit, os._exit) cannot pass. The script goes in on stdin, not argv."""
+    that exits early (sys.exit, os._exit) cannot pass. Candidate code runs in bubblewrap without network access."""
     token = secrets.token_hex(16)
     script = f"import sys; sys.path.insert(0, '.')\n{code}\nprint('\\n{token}', flush=True)\n"
     env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD", k, re.I)}
+    bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
+    if bwrap is None:
+        return False, "bubblewrap unavailable; refusing to run candidate code unsandboxed"
     try:
         with tempfile.TemporaryDirectory() as cache:  # never load .pyc files the agent's own runs left behind
-            r = subprocess.run([sys.executable, "-I", "-X", f"pycache_prefix={cache}", "-"], input=script, cwd=wd, env=env,
-                               capture_output=True, text=True, timeout=timeout)
+            cmd = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]
+            for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", sys.base_prefix):
+                cmd += ["--ro-bind-try", path, path]
+            cmd += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/tmp/pycache",
+                    "--bind", cache, "/tmp/pycache", "--bind", wd, "/workspace", "--chdir", "/workspace",
+                    sys.executable, "-I", "-X", "pycache_prefix=/tmp/pycache", "-"]
+            r = subprocess.run(cmd, input=script, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, "timed out"
     if r.returncode == 0 and r.stdout.strip().endswith(token):

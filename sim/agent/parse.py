@@ -14,6 +14,7 @@ TOOL_SCHEMAS: dict[str, tuple[dict[str, type], dict[str, type]]] = {
     "grep": ({"pattern": str}, {"path": str, "context": int}),
     "edit_file": ({"path": str, "old_string": str, "new_string": str}, {}),
     "write_file": ({"path": str, "content": str}, {}),
+    "move_file": ({"src": str, "dst": str}, {}),
     "bash": ({"command": str}, {"timeout": int, "cwd": str}),
     "delete_file": ({"path": str}, {}),
 }

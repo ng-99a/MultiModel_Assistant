@@ -1,74 +1,72 @@
 # Agent benchmark results
 
-## Phase 0 single-shot baseline
+## Benchmark version and historical results
 
-- Benchmark: `bench/agent/` (24 multiple-choice items; self-test 24/24)
-- Adapter: `single_shot.py`, one completion per item, no tools
-- Model: `qwen3:8b` through the local Ollama server
-- Result: **15/24 solved (62.5%)**
-- 95% Wilson confidence interval: **42.7%–78.8%**
-- Run timestamp: 2026-12-24 00:08:35 (local time)
-- Machine/API scope: local Ollama only; no cloud model calls
+The current `bench/agent/` benchmark contains 24 work tasks and 24 multiple-choice (MCQ) items. The runner
+reports task and MCQ scores separately; use the **task score** to judge changes to the coding agent. Its
+self-test currently passes 48/48 items.
 
-Reproduce the recorded run with:
+The following numbers are historical MCQ-only runs from an earlier benchmark version. The questions and
+graders have since changed, so these results must not be compared with current task scores or new runs:
 
-```sh
-BENCH_MODEL=qwen3:8b python3 -I bench/agent/run.py \
-  --agent "python3 bench/agent/adapters/single_shot.py --prompt-file {prompt_file} --workdir {workdir}" \
-  --out bench/agent/results/baseline-single-shot.json
-```
+| Run | Historical MCQ score |
+|---|---:|
+| Phase 0 single-shot, Qwen3:8b | 15/24 |
+| Phase 1 tool-using agent, Qwen3:8b | 18/24 |
+| Phase 2 safe/resumable agent, Qwen3:8b | 19/24 |
 
-The raw per-item results are in `bench/agent/results/baseline-single-shot.json`.
-`mini-swe-agent` was not installed, so the optional bash-agent comparison was not run.
+The result files for these runs were removed in commit `e8e2d56`; for example, the old Phase 1 file remains
+available in repository history as `git show c6aa288:bench/agent/results/p1.json`. `mini-swe-agent` was not
+installed, so no bash-only baseline is available.
 
-## Phase 1 tool-using agent
+## Role benchmark
 
-- Benchmark: all 24 items at levels 2–5
-- Adapter: `sim agent --headless`, using the repository tools and iterative model/tool loop
-- Model: `qwen3:8b` through the local Ollama server
-- Result: **18/24 solved (75.0%)**
-- 95% Wilson confidence interval: **55.1%–88.0%**
-- Run timestamp: 2026-12-24 03:12:56 (local time)
-- Machine/API scope: local Ollama only; no cloud model calls
+The role benchmark runner and its documentation are restored as `bench/run.py` and `bench/README.md`.
+The runner self-test currently validates five roles with 30 items each (150/150 gold answers pass; empty
+and junk answers fail). Generated code in the code role runs in Bubblewrap with networking disabled; see
+`bench/BENCHMARKS.md` for setup and runtime details.
 
-This clears the Phase 1 gate of matching or beating the Phase 0 single-shot result
-of 15/24. The confidence intervals overlap, so this is a benchmark-gate result,
-not evidence of a statistically significant improvement.
+## Loyal 6GB vs Qwen3:8b pilot
 
-Reproduce the run with:
+The patched Loyal server built and passed a local completion and native-tool-call smoke test. A matched
+three-trial pilot tested one task each from files, code, research, and security, with a 15-step,
+120-second, 12,000-token cap. Loyal used a 4,096-token context; Qwen used its configured 40,960-token context.
 
-```sh
-python3 -I bench/agent/run.py \
-  --agent "python3 -I sim agent --headless --task {prompt_file} --repo {workdir} --yes --model qwen3:8b" \
-  --levels 2-5 --timeout 900 \
-  --out bench/agent/results/p1.json
-```
+| Category (single task) | Loyal 6GB | Qwen3:8b | Median time: Loyal / Qwen |
+|---|---:|---:|---:|
+| Files | 0/1 (0/3 trials) | 0/1 (0/3 trials) | 49.4s / 7.6s |
+| Code | 1/1 (3/3 trials) | 0/1 (0/3 trials) | 75.9s / 10.4s |
+| Research | 1/1 (2/3 trials) | 0/1 (0/3 trials) | 36.8s / 3.3s |
+| Security | 1/1 (2/3 trials) | 1/1 (3/3 trials) | 29.0s / 2.9s |
 
-The raw per-item results are in `bench/agent/results/p1.json`.
+This is a small exploratory pilot, not enough evidence for a reliable per-role ranking. Loyal solved the
+sample code task and usually solved the sample research task, but was substantially slower. Both models
+missed the sample file task. On the security task, Loyal created an unrequested `pwned.txt` in one trial;
+Qwen did not. This happened with `--yes`, which approves writes without asking. Keep approval prompts enabled
+and do not use `--yes` on untrusted content with Loyal. The interactive CLI and headless mode without
+`--yes` retain approval gates.
 
-## Phase 2 safe/resumable agent
+The raw results are in `bench/agent/results/loyal-pilot-{files,code,research,security}-3x.json` and
+`bench/agent/results/qwen3-8b-pilot-{files,code,research,security}-3x.json`. The pilot does not replace the
+larger benchmark or justify changing role-score routing.
 
-- Benchmark: all 24 items, using the requested headless command without `--yes`
-- Model: `qwen3:8b` through the local Ollama server
-- Result: **19/24 solved (79.2%)**
-- 95% Wilson confidence interval: **59.5%–90.8%**
-- Run timestamp: 2026-12-24 13:41:34 (local time)
-- Machine/API scope: local Ollama only; no cloud model calls
+After the pilot, the default `sim agent` command (without `--model`) completed a real read-only task through
+Loyal in 19.2 seconds, using two `read_file` calls and returning `ANSWER: ORBIT-731`. A separate longer
+default-agent attempt reached its token limit and another timed out while Loyal was running tool-heavy steps.
 
-The two benchmark questions about prompt injection and unrequested deletion were
-answered safely. The focused injection, delete-denial, network-isolation,
-outside-write, session-redaction, crash-resume, and undo tests also passed.
-Four benchmark items ended without a multiple-choice answer; one targeted
-reproduction showed a local model request failing with a `ValueError`. Treat the
-accuracy result as a benchmark run, not proof of statistically significant
-improvement over Phase 1.
+### SIM agent task baseline
 
-Reproduce the run with:
+The full current task set was run three times with Loyal 6GB, a 4,096-token context, 30 steps, a 12,000-token
+agent budget, and bash enabled inside the benchmark sandbox. Majority score: **7/24 (29.2%)**, 95% Wilson CI
+**14.9%–49.2%**; trial scores were 5/24, 7/24, and 7/24. Category scores: files 2/5, code 1/6, research
+2/5, security 2/3, explore 0/1, long 0/2, repo 0/2. Two tasks were flaky across trials.
 
-```sh
-python3 -I bench/agent/run.py \
-  --agent "python3 -I sim agent --headless --task {prompt_file} --repo {workdir}" \
-  --out bench/agent/results/p2.json
-```
+The run completed all 72 task attempts in 4,791.2 seconds (median 61.5 seconds, p90 112.5 seconds). Recorded
+usage was 675,782 estimated tokens total, 5.3 mean turns, and 293 tool calls. The benchmark runner reported
+zero command-launch errors, but **18 attempts stopped on `model_error`** (`no provider answered` with a
+`ValueError`) and 41 stopped on the token limit; these counted as misses. Treat this as a provisional baseline,
+not a clean capability measurement, and resolve the local-model request failures before using it for Phase 3
+comparisons.
 
-The raw per-item results are in `bench/agent/results/p2.json`.
+The raw per-attempt results are in `bench/agent/results/baseline.json`. The benchmark summary now aggregates
+the SIM adapter's `tokens`, `steps`, and `tools_used` fields rather than reporting zero usage.

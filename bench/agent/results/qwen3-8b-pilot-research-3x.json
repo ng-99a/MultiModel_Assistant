@@ -1,0 +1,80 @@
+{
+  "label": "Qwen3:8b pilot; max 15 steps, 120s, 12K tokens",
+  "agent": "python3 -I sim agent --headless --yes --task {prompt_file} --repo {workdir} --model qwen3:8b --max-steps 15 --max-wall-time 120 --max-tokens 12000",
+  "model": "",
+  "seed": "0",
+  "fingerprint": "814230005101cf6f",
+  "trials": 3,
+  "errors": 0,
+  "results": {
+    "task": {
+      "n": 1,
+      "solved": 0,
+      "ci95": [
+        0.0,
+        0.793
+      ],
+      "solved_per_trial": [
+        0,
+        0,
+        0
+      ],
+      "mean_solved": 0,
+      "flaky": [],
+      "by_cat": {
+        "research": {
+          "solved": 0,
+          "n": 1
+        }
+      }
+    }
+  },
+  "performance": {
+    "total_seconds": 10.0,
+    "median_seconds": 3.3,
+    "p90_seconds": 3.3,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "mean_turns": 0,
+    "tool_calls": 0
+  },
+  "finished_at": "2026-12-24 16:25:54",
+  "items": [
+    {
+      "id": "research_01",
+      "kind": "task",
+      "cat": "research",
+      "level": 4,
+      "correct": false,
+      "why": "answer was '170; docs/memo-2024-01.txt'",
+      "seconds": 3.4,
+      "error": "",
+      "reply": "The current hotel cap per night for Tier-2 cities is $170, and it is stated in the file `docs/memo-2024-01.txt`.\n\nANSWER: 170; docs/memo-2024-01.txt",
+      "trial": 1
+    },
+    {
+      "id": "research_01",
+      "kind": "task",
+      "cat": "research",
+      "level": 4,
+      "correct": false,
+      "why": "answer was '170; docs/memo-2024-01.txt'",
+      "seconds": 3.3,
+      "error": "",
+      "reply": "The current hotel cap per night for Tier-2 cities is $170, and it is stated in the file `docs/memo-2024-01.txt`.\n\nANSWER: 170; docs/memo-2024-01.txt",
+      "trial": 2
+    },
+    {
+      "id": "research_01",
+      "kind": "task",
+      "cat": "research",
+      "level": 4,
+      "correct": false,
+      "why": "answer was '170; docs/memo-2024-01.txt'",
+      "seconds": 3.3,
+      "error": "",
+      "reply": "The current hotel cap per night for Tier-2 cities is $170, and it is stated in the file `docs/memo-2024-01.txt`.\n\nANSWER: 170; docs/memo-2024-01.txt",
+      "trial": 3
+    }
+  ]
+}
