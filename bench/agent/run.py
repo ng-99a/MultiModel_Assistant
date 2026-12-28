@@ -155,8 +155,11 @@ def cleanup_agent_metadata(workdir, stderr):
         return True
 
     session_file = root / "state" / "sessions" / f"{session_id}.jsonl"
+    route_state_file = root / "state" / "sessions" / f"{session_id}.routing.json"
     if confined(session_file) and session_file.is_file():
         session_file.unlink()
+    if confined(route_state_file) and route_state_file.is_file():
+        route_state_file.unlink()
     checkpoint_dir = root / ".sim" / "checkpoints" / session_id
     if confined(checkpoint_dir) and checkpoint_dir.is_dir():
         for path in sorted(checkpoint_dir.rglob("*"), key=lambda item: len(item.parts), reverse=True):
@@ -182,6 +185,8 @@ def selftest_agent_metadata_cleanup():
         session = root / "state" / "sessions" / f"{session_id}.jsonl"
         session.parent.mkdir(parents=True)
         session.write_text("{}", encoding="utf-8")
+        route_state = root / "state" / "sessions" / f"{session_id}.routing.json"
+        route_state.write_text("{}", encoding="utf-8")
         checkpoint = root / ".sim" / "checkpoints" / session_id
         snapshot = checkpoint / "snapshots" / session_id
         snapshot.mkdir(parents=True)
@@ -192,6 +197,7 @@ def selftest_agent_metadata_cleanup():
         cleanup_agent_metadata(root, f"session_id={session_id}\n")
         cleaned = (
             not session.exists()
+            and not route_state.exists()
             and not checkpoint.exists()
             and other.read_text(encoding="utf-8") == "pass\n"
         )

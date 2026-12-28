@@ -60,6 +60,10 @@ do not point it at a real repository.
 
 The adapter test uses a scripted local fake server and checks answer grading, metadata cleanup, metrics, token
 limits, and the no-bash setting: `python3 -I bench/agent_adapter_test.py`.
+Per-attempt diagnostics record provider-reported and character-based estimated prompt sizes, whether the estimate
+crossed the context limit, which side of a response hit the cumulative token cap, and repeated identical tool
+actions that returned the same result. Model request failures also record a coarse cause category. The context
+estimate is not an exact tokenizer measurement.
 
 ## Deletion policy
 

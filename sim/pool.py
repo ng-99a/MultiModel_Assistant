@@ -6,6 +6,16 @@ CFG = pathlib.Path(os.environ.get("SIM_POOL", HERE / "pool.json"))
 STATE = pathlib.Path(os.environ.get("SIM_POOL_STATE", HERE.parent / "state" / "pool_state.json"))
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|hf_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|password\s*[:=]\s*\S+)", re.I)
 PRIVATE = re.compile(r"\b(audio|wav|speaker|diary|voice clips?|password|passwd|private key)\b", re.I)
+PROTECTED_PATH = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:\.env(?:\.[A-Za-z0-9_.-]+)?|\.git(?:/[^\s\"'<>]*)?|"
+    r"state/[^\s\"'<>]*|sim/pool\.json)(?![A-Za-z0-9_.-])",
+    re.I,
+)
+_CONTEXT_OVERFLOW = re.compile(
+    r"(?:request\s*\(\s*\d+\s*tokens?\s*\)\s*exceeds|context.{0,40}(?:size|length|limit)|"
+    r"(?:token|prompt).{0,40}(?:context|limit|maximum))",
+    re.I,
+)
 KINDS = [("code", re.compile(r"\b(def |function|python|code|bug|regex|script|implement|refactor|unit test|sql|traceback)\b", re.I)),
          ("reason", re.compile(r"\b(prove|derive|step by step|why does|analy[sz]e|compare|plan|design|trade-?off|puzzle|math)\b", re.I)),
          ("long", re.compile(r"\b(summari[sz]e|document|article|paper|transcript)\b", re.I))]
@@ -94,6 +104,26 @@ class Pool:
         t = self.cfg["tasks"].get(task) or self.cfg["tasks"]["fast"]
         return [(c["provider"], c["model"]) if isinstance(c, dict) else tuple(c.split(":", 1)) for c in t]
 
+    def validate_payload(self, model, messages, tools=None, temperature=0, max_tokens=2000,
+                         presence_penalty=None, allow_private=False):
+        body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
+        if tools:
+            body["tools"] = tools
+        if presence_penalty is not None:
+            body["presence_penalty"] = presence_penalty
+        encoded = json.dumps(body, ensure_ascii=False, sort_keys=True)
+        normalized = encoded.replace("\\\\", "/")
+        if PROTECTED_PATH.search(normalized):
+            raise PoolError(
+                "blocked: outgoing payload references a protected path; not sent to any cloud API"
+            )
+        if not allow_private and (SECRET.search(normalized) or PRIVATE.search(normalized)):
+            raise PoolError(
+                "blocked: outgoing payload looks private (secret, password, audio or speaker data); "
+                "not sent to any cloud API"
+            )
+        return max(1, (len(encoded) + 3) // 4)
+
     def _fail(self, k, code, body, headers):
       with self.lock:
         s = self._s(k["id"]); s["fail"] += 1; now = self.clock()
@@ -117,22 +147,31 @@ class Pool:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
 
-    def ask(self, prompt, task="auto", system=None, max_tokens=2000, timeout=90, allow_private=False, local=None, candidates=None, messages=None, tools=None, temperature=0, presence_penalty=None):
+    def ask(self, prompt, task="auto", system=None, max_tokens=2000, timeout=90, allow_private=False, local=None, candidates=None, messages=None, tools=None, temperature=0, presence_penalty=None, allow_empty_response=False, before_request=None):
         """Returns {"text", "provider", "model", "key", "task"}. Raises PoolError when nothing works and no local fallback."""
         msgs = messages or (([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}])
         full_prompt = "\n".join(str(message.get("content") or "") for message in msgs)
-        if not allow_private and (SECRET.search(full_prompt) or PRIVATE.search(full_prompt)):
-            raise PoolError("blocked: prompt looks private (secret, password, audio or speaker data); not sent to any cloud API")
         task = kind_of(full_prompt if messages else prompt) if task == "auto" else task
         tried = []
         t0 = self.clock()
         for prov, model in (candidates or self.candidates(task)):
             if prov not in self.cfg["providers"] or self.st.get(f"bad/{prov}/{model}", {}).get("until", 0) > self.clock():
                 continue
+            input_tokens = self.validate_payload(
+                model,
+                msgs,
+                tools=tools,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                presence_penalty=presence_penalty,
+                allow_private=allow_private,
+            )
             for _ in range(len(self.keys(prov)) or 0):
                 k = self.pick(prov)
                 if not k:
                     break
+                if before_request:
+                    before_request(prov, model, input_tokens, max_tokens)
                 try:
                     body = {"model": model, "messages": msgs, "temperature": temperature, "max_tokens": max_tokens}
                     if tools:
@@ -144,19 +183,28 @@ class Pool:
                     message = r["choices"][0]["message"]
                     txt = message.get("content") or ""
                     calls = message.get("tool_calls") or []
-                    if not txt and not calls:
+                    if not txt and not calls and not allow_empty_response:
                         raise ValueError("empty")
                     self._ok(k)
                     return {"text": txt, "tool_calls": calls, "usage": r.get("usage", {}),
                             "provider": prov, "model": model, "key": k["id"], "task": task, "secs": round(self.clock() - t0, 2)}
                 except urllib.error.HTTPError as e:
-                    body = e.read().decode("utf-8", "ignore")[:300] if hasattr(e, "read") else ""
+                    error_text = e.read().decode("utf-8", "ignore")[:300] if hasattr(e, "read") else ""
+                    if e.code == 400 and _CONTEXT_OVERFLOW.search(error_text):
+                        tried.append(f"{k['id']}:context-overflow")
+                        break
                     tried.append(f"{k['id']}:{e.code}")
                     if e.code in (400, 404):  # wrong model name or request: blame (provider, model), not the key
                         self.st[f"bad/{prov}/{model}"] = {"until": self.clock() + 600}; self._save(); tried.append(f"{prov}/{model}:bad-model"); break
-                    self._fail(k, e.code, body, e.headers)
+                    self._fail(k, e.code, error_text, e.headers)
                 except Exception as e:
-                    tried.append(f"{k['id']}:{type(e).__name__}")
+                    if isinstance(e, json.JSONDecodeError):
+                        error = "invalid-json"
+                    elif isinstance(e, ValueError) and str(e) == "empty":
+                        error = "empty-response"
+                    else:
+                        error = type(e).__name__
+                    tried.append(f"{k['id']}:{error}")
                     self._fail(k, 0, "", None)
         if local:
             return {"text": local(prompt), "provider": "local", "model": "local", "key": "-", "task": task}

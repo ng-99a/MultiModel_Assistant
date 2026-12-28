@@ -1,0 +1,91 @@
+{
+  "request": {
+    "model": "openai/gpt-oss-20b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Return one tool call when requested."
+      },
+      {
+        "role": "user",
+        "content": "Call the format_ping tool once with value 'ok'."
+      }
+    ],
+    "temperature": 0,
+    "max_tokens": 500,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "format_ping",
+          "description": "Confirm the provider can return a native tool call.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "id": "chatcmpl-a038d4b1-f8b2-43ee-9191-353e99e5a2ee",
+    "object": "chat.completion",
+    "created": 1798477622,
+    "model": "openai/gpt-oss-20b",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "reasoning": "We need to call the tool format_ping with value 'ok'. The instruction: \"Return one tool call when requested.\" So we must produce a tool call. Use the function name format_ping with argument value 'ok'.",
+          "tool_calls": [
+            {
+              "id": "fc_a829cace-86b5-4ab5-8d53-c1e825f4612a",
+              "type": "function",
+              "function": {
+                "name": "format_ping",
+                "arguments": "{\"value\":\"ok\"}"
+              }
+            }
+          ]
+        },
+        "logprobs": null,
+        "finish_reason": "tool_calls"
+      }
+    ],
+    "usage": {
+      "queue_time": 0.280752423,
+      "prompt_tokens": 150,
+      "prompt_time": 0.028726915,
+      "completion_tokens": 68,
+      "completion_time": 0.072858166,
+      "total_tokens": 218,
+      "total_time": 0.101585081,
+      "completion_tokens_details": {
+        "reasoning_tokens": 45
+      }
+    },
+    "usage_breakdown": null,
+    "system_fingerprint": "fp_ce54c53bd5",
+    "x_groq": {
+      "id": "req_01maysxaqhe4j9tf044rra4ywh",
+      "seed": 250671760
+    },
+    "service_tier": "on_demand"
+  },
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "outcome": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-20b",
+    "tool_calls": 1
+  }
+}

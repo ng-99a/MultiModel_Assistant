@@ -24,7 +24,7 @@ def run(code, name, cases):
             cmd += [
                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
                 "--dir", "/tmp/pycache", "--bind", cache, "/tmp/pycache",
-                "--chdir", "/tmp", sys.executable, "-I", "-X",
+                "--chdir", "/tmp", getattr(sys, "_base_executable", sys.executable), "-I", "-X",
                 "pycache_prefix=/tmp/pycache", "-c", RUN,
             ]
             result = subprocess.run(

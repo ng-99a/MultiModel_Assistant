@@ -1,5 +1,7 @@
 """Bounded model/tool interaction loop for SIM agent sessions."""
+import hashlib
 import json
+import pathlib
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -48,6 +50,7 @@ class AgentLoop:
         session: SessionStore | None = None,
         history: list[dict[str, Any]] | None = None,
         system_prompt: str = SYSTEM,
+        verify_command: str | None = None,
     ) -> None:
         if not isinstance(max_steps, int) or isinstance(max_steps, bool) or not 1 <= max_steps <= 100:
             raise ValueError("max_steps must be between 1 and 100")
@@ -64,6 +67,7 @@ class AgentLoop:
         self.session = session
         self.history = history
         self.system_prompt = system_prompt
+        self.verify_command = verify_command
 
     def run(self, task: str | None = None) -> dict[str, Any]:
         started = time.monotonic()
@@ -92,17 +96,38 @@ class AgentLoop:
                     "answer": saved_answer,
                     "steps": 0,
                     "tokens": 0,
+                    "local_tokens": 0,
+                    "cloud_tokens": 0,
                     "tools_used": [],
                     "files_changed": sorted(self.tools.files_changed),
                     "stop_reason": "final",
                     "errors": {},
+                    "max_estimated_prompt_tokens": 0,
+                    "max_reported_prompt_tokens": 0,
+                    "context_estimate_exceeded": False,
+                    "token_limit_phase": None,
+                    "repeated_action_same_result": 0,
+                    "model_error_cause": None,
                     "duration_seconds": round(time.monotonic() - started, 2),
                     "session_id": self.session.session_id if self.session else None,
                 }
         tools_used: list[str] = []
         token_count = 0
+        local_tokens = 0
+        cloud_tokens = 0
         step = 0
         errors = Counter()
+        max_estimated_prompt_tokens = 0
+        max_reported_prompt_tokens = 0
+        context_estimate_exceeded = False
+        token_limit_phase = None
+        repeated_action_same_result = 0
+        model_error_cause = None
+        previous_action_results: dict[str, tuple[str, int]] = {}
+        workspace_revision = 0
+        repeated_action_same_workspace = 0
+        consecutive_parse_errors = 0
+        consecutive_tool_errors = 0
         stop_reason = "max_steps"
         answer = "Stopped at the configured step limit."
 
@@ -111,12 +136,16 @@ class AgentLoop:
                 stop_reason, answer = "wall_time", "Stopped at the configured wall-time limit."
                 break
             estimated_prompt = self._estimate_tokens(messages)
+            max_estimated_prompt_tokens = max(max_estimated_prompt_tokens, estimated_prompt)
             if estimated_prompt + token_count >= self.max_tokens:
                 stop_reason, answer = "token_limit", "Stopped at the configured token limit."
+                token_limit_phase = "before_request"
+                context_estimate_exceeded = estimated_prompt > getattr(self.model, "ctx", self.max_tokens)
                 break
             context_limit = getattr(self.model, "ctx", self.max_tokens)
             if estimated_prompt > context_limit:
                 stop_reason, answer = "context_limit", "Stopped because the model context limit would be exceeded."
+                context_estimate_exceeded = True
                 break
             step += 1
             if pending_reply:
@@ -131,7 +160,20 @@ class AgentLoop:
                         timeout=min(120, remaining_time),
                     )
                 except PoolError as exc:
-                    stop_reason, answer = "model_error", f"Model request failed: {str(exc)[:300]}"
+                    detail = str(exc)
+                    if getattr(self.model, "active_route", "local") == "cloud":
+                        model_error_cause = "cloud_provider_error"
+                    elif ":context-overflow" in detail:
+                        model_error_cause = "context_overflow"
+                    elif ":TimeoutError" in detail:
+                        model_error_cause = "local_request_timeout"
+                    elif ":500" in detail:
+                        model_error_cause = "local_server_http_500"
+                    elif ":400" in detail or "bad-model" in detail:
+                        model_error_cause = "model_or_request_rejected"
+                    else:
+                        model_error_cause = "provider_error"
+                    stop_reason, answer = "model_error", f"Model request failed: {detail[:300]}"
                     break
                 if time.monotonic() - started >= self.max_wall_time:
                     stop_reason, answer = "wall_time", "Stopped at the configured wall-time limit."
@@ -141,21 +183,66 @@ class AgentLoop:
                 message = response["message"]
                 message = self._append(messages, message)
                 usage = response.get("usage") or {}
+                if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int):
+                    max_reported_prompt_tokens = max(max_reported_prompt_tokens, usage["prompt_tokens"])
                 if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int) and isinstance(usage.get("completion_tokens"), int):
-                    token_count += usage["prompt_tokens"] + usage["completion_tokens"]
+                    response_tokens = usage["prompt_tokens"] + usage["completion_tokens"]
+                    token_count += response_tokens
                 else:
-                    token_count += self._estimate_tokens([message])
+                    response_tokens = self._estimate_tokens([message])
+                    token_count += response_tokens
+                if getattr(self.model, "active_route", "local") == "cloud":
+                    cloud_tokens += response_tokens
+                else:
+                    local_tokens += response_tokens
             if token_count > self.max_tokens:
                 stop_reason, answer = "token_limit", "Stopped at the configured token limit."
+                token_limit_phase = "after_response"
                 break
 
             try:
                 actions, final = parse_reply(message)
             except ActionParseError as exc:
                 errors["parse"] += 1
+                consecutive_parse_errors += 1
+                if consecutive_parse_errors > 1:
+                    escalate = getattr(self.model, "escalate", None)
+                    if callable(escalate):
+                        escalate("unparseable_tool_call")
                 self._append(messages, {"role": "user", "content": f"Action format error: {str(exc)[:300]}"})
                 continue
+            consecutive_parse_errors = 0
             if final is not None:
+                if self.verify_command:
+                    permitted, refusal = self.permissions.authorize(
+                        {"name": "bash", "args": {"command": self.verify_command}}
+                    )
+                    if not permitted:
+                        stop_reason, answer = "verification_refused", f"Verification was not run: {refusal}"
+                        break
+                    try:
+                        verification = self.tools.verify(self.verify_command)
+                    except (AgentToolError, OSError) as exc:
+                        stop_reason, answer = "verification_error", f"Verification could not run: {exc}"
+                        break
+                    if not verification["passed"]:
+                        detail = str(verification["output"])[-2000:]
+                        if "test harness error" in detail.casefold():
+                            stop_reason, answer = "verification_harness_error", (
+                                "Verification reported a test harness error; no escalation was attempted."
+                            )
+                            break
+                        escalate = getattr(self.model, "escalate", None)
+                        if callable(escalate):
+                            escalate("verification_failed")
+                        self._append(
+                            messages,
+                            {
+                                "role": "user",
+                                "content": f"Verification failed. Fix the issue and rerun verification.\n{detail}",
+                            },
+                        )
+                        continue
                 stop_reason, answer = "final", final
                 break
 
@@ -163,15 +250,74 @@ class AgentLoop:
             name = action["name"]
             tools_used.append(name)
             permitted, refusal = self.permissions.authorize(action)
+            previous_files_changed = set(self.tools.files_changed)
+            before_snapshot = self._action_snapshot(action)
             if permitted:
                 try:
                     result = self.tools.execute(action)
+                    bash_exit = self._bash_exit_code(name, result)
+                    excluded_result = any(
+                        marker in result.casefold()
+                        for marker in (
+                            "sandbox",
+                            "bubblewrap",
+                            "permission denied",
+                            "command denied",
+                            "test harness error",
+                        )
+                    )
+                    consecutive_tool_errors = (
+                        consecutive_tool_errors + 1
+                        if bash_exit is not None and bash_exit != 0 and not excluded_result
+                        else 0
+                    )
                 except (AgentToolError, CheckpointError, OSError) as exc:
                     errors["tool"] += 1
+                    excluded_failure = any(
+                        token in str(exc).casefold()
+                        for token in ("sandbox", "bubblewrap", "permission", "denied", "protected")
+                    )
+                    if excluded_failure:
+                        consecutive_tool_errors = 0
+                    else:
+                        consecutive_tool_errors += 1
                     result = f"Tool refused or failed: {str(exc)[:500]}"
             else:
+                consecutive_tool_errors = 0
                 errors["permission"] += 1
                 result = f"Permission denied: {refusal}"
+            after_snapshot = self._action_snapshot(action)
+            action_key = json.dumps(
+                {"name": name, "args": action["args"]},
+                sort_keys=True,
+                ensure_ascii=False,
+            )
+            action_hash = hashlib.sha256(action_key.encode("utf-8")).hexdigest()
+            result_hash = hashlib.sha256(result.encode("utf-8")).hexdigest()
+            previous = previous_action_results.get(action_hash)
+            if previous and previous[0] == result_hash:
+                repeated_action_same_result += 1
+                if previous[1] == workspace_revision:
+                    repeated_action_same_workspace += 1
+            workspace_changed = self._workspace_changed(
+                action,
+                result,
+                before_snapshot,
+                after_snapshot,
+                previous_files_changed,
+            )
+            if workspace_changed:
+                workspace_revision += 1
+            previous_action_results[action_hash] = (result_hash, workspace_revision)
+            observe = getattr(self.model, "observe_action", None)
+            if callable(observe):
+                observe(
+                    action,
+                    result,
+                    workspace_changed,
+                    repeated_action_same_workspace,
+                    consecutive_tool_errors,
+                )
             call_id = action.get("id")
             if call_id:
                 self._append(messages, {"role": "tool", "tool_call_id": call_id, "content": result[:16_000]})
@@ -185,10 +331,18 @@ class AgentLoop:
             "answer": answer,
             "steps": step,
             "tokens": token_count,
+            "local_tokens": local_tokens,
+            "cloud_tokens": cloud_tokens,
             "tools_used": tools_used,
             "files_changed": sorted(self.tools.files_changed),
             "stop_reason": stop_reason,
             "errors": dict(errors),
+            "max_estimated_prompt_tokens": max_estimated_prompt_tokens,
+            "max_reported_prompt_tokens": max_reported_prompt_tokens,
+            "context_estimate_exceeded": context_estimate_exceeded,
+            "token_limit_phase": token_limit_phase,
+            "repeated_action_same_result": repeated_action_same_result,
+            "model_error_cause": model_error_cause,
             "duration_seconds": round(time.monotonic() - started, 2),
             "session_id": self.session.session_id if self.session else None,
         }
@@ -197,6 +351,60 @@ class AgentLoop:
         safe = self.session.append(message) if self.session else message
         messages.append(safe)
         return safe
+
+    def _action_snapshot(self, action: dict[str, Any]) -> tuple[tuple[str, str], ...] | None:
+        name, args = action.get("name"), action.get("args", {})
+        if name in {"read_file", "edit_file", "write_file"}:
+            paths = [args.get("path")] if isinstance(args, dict) else []
+        elif name == "move_file":
+            paths = [args.get("src"), args.get("dst")] if isinstance(args, dict) else []
+        else:
+            return None
+        snapshots = []
+        for value in paths:
+            try:
+                target = self.tools._path(value, for_write=name != "read_file")
+                if target.is_file():
+                    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                    state = f"file:{target.stat().st_mode & 0o777}:{digest}"
+                elif target.exists():
+                    state = "other"
+                else:
+                    state = "missing"
+                snapshots.append((value, state))
+            except (AgentToolError, OSError):
+                return None
+        return tuple(snapshots)
+
+    @staticmethod
+    def _bash_exit_code(name: str, result: str) -> int | None:
+        if name != "bash":
+            return None
+        first_line = result.partition("\n")[0]
+        if not first_line.startswith("exit_code="):
+            return None
+        try:
+            return int(first_line[len("exit_code="):])
+        except ValueError:
+            return None
+
+    def _workspace_changed(
+        self,
+        action: dict[str, Any],
+        result: str,
+        before: tuple[tuple[str, str], ...] | None,
+        after: tuple[tuple[str, str], ...] | None,
+        previous_files_changed: set[str],
+    ) -> bool:
+        if action.get("name") in {"read_file", "glob", "grep"}:
+            return False
+        if action.get("name") == "bash":
+            if "files changed: none" in result:
+                return False
+            return True
+        if before is not None and after is not None:
+            return before != after
+        return self.tools.files_changed != previous_files_changed
 
     @staticmethod
     def _estimate_tokens(messages: Sequence[dict[str, Any]]) -> int:

@@ -125,6 +125,9 @@ with tempfile.TemporaryDirectory() as temp:
     values = json.loads(metrics.read_text(encoding="utf-8"))
     assert values["steps"] == 3 and values["tokens"] == 615
     assert values["tools_used"] == ["bash", "read_file"]
+    assert values["max_reported_prompt_tokens"] == 200
+    assert values["repeated_action_same_result"] == 0
+    assert values["model_error_cause"] is None
     assert all(tokens <= 2300 for tokens in Handler.max_tokens)
 
 print("SIM agent benchmark adapter: OK")

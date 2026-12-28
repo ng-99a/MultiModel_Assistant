@@ -20,6 +20,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if key.startswith("nobal"): return out(429, "insufficient balance, please top up")
         if key.startswith("boom"): return out(500, "oops")
         if body["model"] == "gone": return out(404, "no such model")
+        if body["model"] == "context-overflow":
+            return out(400, json.dumps({"error": {"type": "exceed_context_size_error", "message": "request (4562 tokens) exceeds the available context size (4096 tokens)"}}))
         out(200, json.dumps({"choices": [{"message": {"content": f"ok:{key}:{body['model']}"}}]}))
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_port}"
@@ -30,6 +32,7 @@ if MUT == "rotate": pool.Pool.pick = lambda self, prov: next((k for k in self.ke
 if MUT == "dead": pool.Pool._fail = lambda self, k, c, b, h: self._s(k["id"]).update(until=T[0] + 1)
 if MUT == "cool": pool.Pool.available = lambda self, k: not self._s(k["id"])["dead"]
 if MUT == "private": pool.SECRET = pool.PRIVATE = __import__("re").compile("$^")
+if MUT == "no-privacy": pool.Pool.validate_payload = lambda *args, **kwargs: 1
 res = []
 def check(name, cond): res.append((name, bool(cond))); print(("PASS " if cond else "FAIL ") + name)
 cfg = lambda **p: {"providers": p, "tasks": {"fast": [{"provider": n, "model": "m"} for n in p], "code": [{"provider": n, "model": "c"} for n in p]}}
@@ -52,9 +55,28 @@ check("401 key disabled after one call", hits["dead1"] == 1 and P.status()[0]["s
 hits.clear(); cf = cfg(a={"base_url": base, "keys": ["dead2"]}, b={"base_url": base, "keys": ["goodE"]})
 P = mk(cf); r = P.ask("hi", task="fast")
 check("failover to next provider", r["provider"] == "b")
+reservations = []
+P = mk(cf)
+r = P.ask(
+    "hi",
+    task="fast",
+    before_request=lambda provider, model, input_tokens, output_tokens:
+        reservations.append((provider, input_tokens, output_tokens)),
+)
+check(
+    "budget preflight counts provider fallback attempts",
+    r["provider"] == "b" and [item[0] for item in reservations] == ["a", "b"],
+)
 cf = {"providers": {"a": {"base_url": base, "keys": ["goodF"]}, "b": {"base_url": base, "keys": ["goodG"]}}, "tasks": {"fast": [{"provider": "a", "model": "gone"}, {"provider": "b", "model": "m"}]}}
 P = mk(cf); r = P.ask("hi", task="fast")
 check("wrong model: next candidate, key not blamed", r["provider"] == "b" and not P._s("a/1")["dead"] and P._s("a/1")["fail"] == 0)
+P = mk(cfg(a={"base_url": base, "keys": ["good-context"]}))
+try:
+    P.ask("hi", task="fast", candidates=[("a", "context-overflow")])
+    context_named = False
+except pool.PoolError as e:
+    context_named = "context-overflow" in str(e) and not P.st.get("bad/a/context-overflow")
+check("context overflow is named and does not mark model or key bad", context_named and P._s("a/1")["fail"] == 0)
 # 6 rpm cap
 hits.clear(); P = mk(cfg(a={"base_url": base, "rpm": 2, "keys": ["goodH"]}, b={"base_url": base, "keys": ["goodI"]}))
 pv = [P.ask("hi", task="fast")["provider"] for _ in range(4)]
@@ -85,6 +107,50 @@ for p in ("here is my password: hunter2", "transcribe this speaker audio", "key 
     try: P.ask(p, task="fast")
     except pool.PoolError: blocked += 1
 check("secrets/private prompts blocked, nothing sent", blocked == 3 and hits["goodK"] == 0)
+hits.clear()
+P = mk(cfg(a={"base_url": base, "keys": ["good-budget"]}))
+def reject_budget(*_):
+    raise pool.PoolError("budget cap reached")
+
+try:
+    P.ask(
+        "hi",
+        task="fast",
+        before_request=reject_budget,
+    )
+    budget_blocked = False
+except pool.PoolError as exc:
+    budget_blocked = "budget cap reached" in str(exc)
+check("budget rejection occurs before provider request", budget_blocked and hits["good-budget"] == 0)
+payloads = [
+    {"messages": [{"role": "user", "content": "sk-abcdefghijklmnopqrstuvwxyz123456"}]},
+    {"messages": [{"role": "tool", "content": "sk-abcdefghijklmnopqrstuvwxyz123456"}]},
+    {"messages": [{"role": "assistant", "tool_calls": [{
+        "id": "call-secret", "type": "function",
+        "function": {"name": "write_file", "arguments": json.dumps({
+            "path": "safe.txt", "content": "sk-abcdefghijklmnopqrstuvwxyz123456"
+        })},
+    }]}]},
+    {"messages": [{"role": "assistant", "tool_calls": [{
+        "id": "call-path", "type": "function",
+        "function": {"name": "read_file", "arguments": json.dumps({"path": ".env"})},
+    }]}]},
+    {"messages": [{"role": "user", "content": r"Credentials are in C:\repo\state\credentials.json"}]},
+]
+hits.clear(); rejected = 0
+for payload in payloads:
+    try: P.ask("", task="fast", **payload)
+    except pool.PoolError: rejected += 1
+check(
+    "complete payload secrets and protected paths blocked before request",
+    rejected == len(payloads) and hits["goodK"] == 0,
+)
+try:
+    P.ask("Read state/session.json", task="fast", allow_private=True)
+    protected_bypass = False
+except pool.PoolError as exc:
+    protected_bypass = "protected path" in str(exc)
+check("allow_private cannot bypass protected-path policy", protected_bypass and hits["goodK"] == 0)
 # 10 state persistence, no keys stored, task kinds
 P = mk(cfg(a={"base_url": base, "keys": ["dead5", "goodL"]})); P.ask("hi", task="fast")
 raw = P.sp.read_text(); P2 = pool.Pool(P.cfg, P.sp, clock)

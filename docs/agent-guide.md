@@ -20,8 +20,68 @@ python3 -I sim agent --headless --resume SESSION_ID --repo .
 python3 -I sim agent --headless --task task.md --repo . --model qwen3:8b
 ```
 
+### Model privacy policy
+
+The coding agent defaults to local models. `--route local` stays local; `--route hybrid` starts local and
+hands off only on an observable failure; `--route cloud` uses only agent candidates from `.sim/routing.json`.
+A cloud request requires both `--allow-cloud` and explicit repository consent; without those, cloud routing
+is disabled. Each candidate must be explicitly listed as supporting tool calls, its provider must have
+`allow_code: true`, and all four per-task/per-day request and token caps must be positive integers. `null`
+means no cap and disables cloud requests.
+
+Create `.sim/routing.json` with this structure. The empty/false settings below intentionally keep cloud
+disabled; choose your own provider, model and caps only after reviewing the data-sharing policy:
+
+```sh
+mkdir -p .sim
+```
+
+```json
+{
+  "version": 1,
+  "cloud_enabled": false,
+  "default_route": "local",
+  "providers": {
+    "provider-name": {"allow_code": false}
+  },
+  "agent_candidates": [
+    {
+      "provider": "provider-name",
+      "model": "tool-capable-model",
+      "supports_tool_calls": true
+    }
+  ],
+  "budgets": {
+    "per_task": {"requests": null, "tokens": null},
+    "per_day": {"requests": null, "tokens": null}
+  },
+  "escalation": {
+    "same_action_repeats": null,
+    "failed_tool_errors": null
+  },
+  "handoff_history": "compact"
+}
+```
+
+Before sending, the agent scans the complete serialized request—including message content, tool results, and
+tool-call arguments—for its secret/private patterns, and blocks protected path references (`.env`, `.git`,
+`state/`, and `sim/pool.json`). A match fails closed; it is not redacted and sent. These checks cannot identify
+every sensitive value. Cloud request/token caps are reserved before each provider attempt; retries and
+fallbacks count. `--dry-run-cloud` applies routing, privacy, and budget checks but sends nothing and consumes
+no budget. Keep `cloud_enabled` false unless you intend to allow transfer. Credentials remain in existing
+provider configuration and are never copied into `.sim/routing.json` or session files.
+
+For a configured setup, `--route hybrid --allow-cloud` enables eligible handoff; add `--dry-run-cloud` to
+exercise the policy without sending. `--yes` does not enable cloud use. One-shot read-only `sim chat TASK...`
+remains local-only. Verify the boundary with `python3 -I bench/agent_modelio_test.py`,
+`python3 -I bench/agent_routing_test.py`, `python3 -I bench/agent_budget_test.py`, and
+`python3 -I bench/pool_test.py`; the local loopback request path is exercised by
+`python3 -I bench/agent_adapter_test.py`.
+
 In headless `default` mode, approval-required actions are denied unless `--yes` is supplied. `--mode plan`
 remains read-only even with `--yes`. A run prints its session ID in the JSON summary.
+An empty local model reply is treated as a malformed response and sent through the agent's existing action-format
+repair path; empty cloud replies still fail closed.
 
 Messages are appended to `state/sessions/<id>.jsonl`; pool-recognized secrets are redacted before storage.
 Undo snapshots and their durable journal are stored under `.sim/checkpoints/<id>/`. Use `/undo` to restore

@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import stat
+import tempfile
 import uuid
 from typing import Any
 
@@ -71,6 +72,7 @@ class SessionStore:
             raise SessionStoreError("session ID must be a UUID")
         self.directory = self.root / "state" / "sessions"
         self.path = self.directory / f"{self.session_id}.jsonl"
+        self.route_path = self.directory / f"{self.session_id}.routing.json"
         self._prepare_directory()
         if self.path.is_symlink():
             raise SessionStoreError("session file must not be a symlink")
@@ -153,3 +155,72 @@ class SessionStore:
         except OSError as exc:
             raise SessionStoreError(f"could not load session: {exc}") from exc
         return messages
+
+    def save_route_state(self, state: dict[str, Any]) -> None:
+        if (
+            not isinstance(state, dict)
+            or set(state) != {"active_route", "escalation_reason", "events"}
+            or state.get("active_route") not in {"local", "cloud"}
+            or state.get("escalation_reason") is not None
+            and not isinstance(state.get("escalation_reason"), str)
+            or not isinstance(state.get("events"), list)
+            or len(state["events"]) > 1000
+            or any(not isinstance(event, dict) for event in state["events"])
+        ):
+            raise SessionStoreError("route state has an invalid structure")
+        encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(encoded) > 1_000_000:
+            raise SessionStoreError("route state exceeds the 1 MB limit")
+        if self.route_path.is_symlink():
+            raise SessionStoreError("route state must not be a symlink")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "wb", dir=self.directory, prefix=f".{self.session_id}.route-", delete=False
+            ) as output:
+                temporary = pathlib.Path(output.name)
+                os.chmod(temporary, 0o600)
+                output.write(encoded)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, self.route_path)
+            directory_fd = os.open(self.directory, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError as exc:
+            raise SessionStoreError(f"could not save route state: {exc}") from exc
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def load_route_state(self) -> dict[str, Any] | None:
+        if self.route_path.is_symlink():
+            raise SessionStoreError("route state must not be a symlink")
+        if not self.route_path.exists():
+            return None
+        info = self.route_path.stat(follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1_000_000:
+            raise SessionStoreError("route state must be a single-link regular file under 1 MB")
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            fd = os.open(self.route_path, flags)
+            with os.fdopen(fd, "r", encoding="utf-8") as source:
+                state = json.load(source)
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise SessionStoreError(f"could not load route state: {exc}") from exc
+        if (
+            not isinstance(state, dict)
+            or set(state) != {"active_route", "escalation_reason", "events"}
+            or state.get("active_route") not in {"local", "cloud"}
+            or state.get("escalation_reason") is not None
+            and not isinstance(state.get("escalation_reason"), str)
+            or not isinstance(state.get("events"), list)
+            or len(state["events"]) > 1000
+            or any(not isinstance(event, dict) for event in state["events"])
+        ):
+            raise SessionStoreError("route state has an invalid structure")
+        return state

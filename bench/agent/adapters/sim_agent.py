@@ -43,8 +43,10 @@ def _remove_owned(path: pathlib.Path, root: pathlib.Path) -> None:
 
 def _cleanup(root: pathlib.Path, session_id: str, preexisting: set[str]) -> None:
     session = root / "state" / "sessions" / f"{session_id}.jsonl"
+    route_state = root / "state" / "sessions" / f"{session_id}.routing.json"
     checkpoint = root / ".sim" / "checkpoints" / session_id
     _remove_owned(session, root)
+    _remove_owned(route_state, root)
     _remove_owned(checkpoint, root)
     for relative in (
         "state/sessions",
@@ -114,6 +116,13 @@ def run(prompt_file: pathlib.Path, workdir: pathlib.Path) -> int:
     base_url = os.environ.get("BENCH_BASE")
     if base_url:
         command.extend(["--model-base-url", base_url])
+    route = os.environ.get("BENCH_ROUTE")
+    if route:
+        command.extend(["--route", route])
+    if os.environ.get("BENCH_ALLOW_CLOUD") == "1":
+        command.append("--allow-cloud")
+    if os.environ.get("BENCH_DRY_RUN_CLOUD") == "1":
+        command.append("--dry-run-cloud")
     if os.environ.get("BENCH_ALLOW_BASH") != "1":
         command.append("--no-bash")
 
@@ -148,7 +157,17 @@ def run(prompt_file: pathlib.Path, workdir: pathlib.Path) -> int:
             "stop_reason": summary.get("stop_reason"),
             "steps": summary.get("steps", 0),
             "tokens": summary.get("tokens", 0),
+            "local_tokens": summary.get("local_tokens", 0),
+            "cloud_tokens": summary.get("cloud_tokens", 0),
             "tools_used": summary.get("tools_used", []),
+            "errors": summary.get("errors", {}),
+            "max_estimated_prompt_tokens": summary.get("max_estimated_prompt_tokens", 0),
+            "max_reported_prompt_tokens": summary.get("max_reported_prompt_tokens", 0),
+            "context_estimate_exceeded": summary.get("context_estimate_exceeded", False),
+            "token_limit_phase": summary.get("token_limit_phase"),
+            "repeated_action_same_result": summary.get("repeated_action_same_result", 0),
+            "model_error_cause": summary.get("model_error_cause"),
+            "routing": summary.get("routing"),
         }
         pathlib.Path(metrics_path).write_text(json.dumps(metrics), encoding="utf-8")
     print(answer)

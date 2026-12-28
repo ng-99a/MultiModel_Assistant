@@ -6,10 +6,12 @@ import sys
 from collections.abc import Sequence
 
 from .checkpoints import CheckpointManager
+from .budget import CloudBudget
 from .loop import AgentLoop, SYSTEM
 from .modelio import ModelIO, ModelIOError
 from .notes import system_prompt_with_notes
 from .permissions import Permissions, PermissionsError, load_rules, sandbox_self_test
+from .routing import RoutedModel, RoutingConfigError, load_routing_config
 from .session import SessionStore, SessionStoreError
 from .tools import AgentToolError, AgentTools
 
@@ -21,8 +23,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--resume", metavar="ID", help="resume a saved session by ID")
     parser.add_argument("--session-id", help="choose the UUID for a new session")
     parser.add_argument("--repo", default=".", help="repository directory")
-    parser.add_argument("--model", default="loyal", help="configured local model")
-    parser.add_argument("--model-base-url", help="loopback OpenAI-compatible endpoint override")
+    parser.add_argument("--model", default="loyal", help="local/cloud model or pool[:task]")
+    parser.add_argument(
+        "--route",
+        choices=("local", "hybrid", "cloud"),
+        help="local-only, local with observable cloud escalation, or cloud-only",
+    )
+    parser.add_argument(
+        "--model-base-url",
+        help="endpoint override; non-loopback HTTPS requires a configured cloud model and --allow-cloud",
+    )
+    parser.add_argument(
+        "--allow-cloud",
+        action="store_true",
+        help="opt in for this run to sending prompts, tool results, and session history to a cloud model",
+    )
     parser.add_argument("--no-bash", action="store_true", help="deny the bash tool")
     parser.add_argument("--yes", action="store_true", help="approve write and command tools")
     parser.add_argument(
@@ -34,6 +49,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-steps", type=int, default=30)
     parser.add_argument("--max-wall-time", type=int, default=900)
     parser.add_argument("--max-tokens", type=int, default=12_000)
+    parser.add_argument("--verify", help="run this command in the no-network sandbox after a final answer")
+    parser.add_argument("--dry-run-cloud", action="store_true", help="log cloud routing decisions without sending")
     args = parser.parse_args(argv)
     if args.resume and (args.task or args.session_id):
         parser.error("--resume cannot be combined with --task or --session-id")
@@ -41,6 +58,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("a new session requires --task")
     try:
         repo = pathlib.Path(args.repo).resolve(strict=True)
+        routing_config = None if args.route == "local" else load_routing_config(repo)
+        route = args.route or (routing_config.default_route if routing_config else "local")
         store = SessionStore(
             repo,
             args.resume or args.session_id,
@@ -74,7 +93,54 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             task_path = pathlib.Path(args.task).resolve(strict=True)
             task = task_path.read_text(encoding="utf-8")
-        model = ModelIO(args.model, base_url=args.model_base_url)
+        local_model = ModelIO(args.model, base_url=args.model_base_url, repo_root=repo)
+        if local_model.is_cloud:
+            raise ModelIOError(
+                "select a local model with --model; cloud agent candidates are configured in .sim/routing.json"
+            )
+        model = local_model
+        if route != "local":
+            if routing_config is None:
+                raise ModelIOError("routing configuration is unavailable")
+            cloud_model = None
+            unavailable = None
+            if not args.allow_cloud and not args.dry_run_cloud:
+                unavailable = "this run did not include --allow-cloud"
+            else:
+                try:
+                    cloud_model = ModelIO(
+                        "pool",
+                        allow_cloud=True,
+                        repo_root=repo,
+                    )
+                    cloud_model.request_guard = CloudBudget(
+                        repo,
+                        store.session_id,
+                        routing_config.budgets,
+                    )
+                except ModelIOError as exc:
+                    unavailable = str(exc)
+            if route == "cloud" and cloud_model is None:
+                raise ModelIOError(f"cloud-only route is unavailable: {unavailable}")
+            model = RoutedModel(
+                local_model,
+                cloud_model,
+                route,
+                routing_config,
+                session=store,
+                saved_state=store.load_route_state() if args.resume else None,
+                dry_run_cloud=args.dry_run_cloud,
+                tools=tools,
+                cloud_unavailable_reason=unavailable,
+            )
+        elif args.dry_run_cloud:
+            raise ModelIOError("--dry-run-cloud requires --route hybrid or --route cloud")
+        if getattr(model, "active_route", "local") == "cloud":
+            print(
+                "Cloud route active: task history and tool results may be sent to eligible providers; "
+                "privacy and routing policy checks remain enabled.",
+                file=sys.stderr,
+            )
         result = AgentLoop(
             model,
             tools,
@@ -85,13 +151,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             session=store,
             history=history,
             system_prompt=system_prompt_with_notes(repo, SYSTEM),
+            verify_command=args.verify,
         ).run(task)
+        if isinstance(model, RoutedModel):
+            result["routing"] = store.load_route_state()
     except (
         OSError,
         UnicodeError,
         AgentToolError,
         ModelIOError,
         PermissionsError,
+        RoutingConfigError,
         SessionStoreError,
         ValueError,
     ) as exc:

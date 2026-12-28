@@ -54,7 +54,7 @@ After the pilot, the default `sim agent` command (without `--model`) completed a
 Loyal in 19.2 seconds, using two `read_file` calls and returning `ANSWER: ORBIT-731`. A separate longer
 default-agent attempt reached its token limit and another timed out while Loyal was running tool-heavy steps.
 
-### SIM agent task baseline
+### Earlier SIM agent task baseline (provisional)
 
 The full current task set was run three times with Loyal 6GB, a 4,096-token context, 30 steps, a 12,000-token
 agent budget, and bash enabled inside the benchmark sandbox. Majority score: **7/24 (29.2%)**, 95% Wilson CI
@@ -64,12 +64,44 @@ agent budget, and bash enabled inside the benchmark sandbox. Majority score: **7
 The run completed all 72 task attempts in 4,791.2 seconds (median 61.5 seconds, p90 112.5 seconds). Recorded
 usage was 675,782 estimated tokens total, 5.3 mean turns, and 293 tool calls. The benchmark runner reported
 zero command-launch errors, but **18 attempts stopped on `model_error`** (`no provider answered` with a
-`ValueError`) and 41 stopped on the token limit; these counted as misses. Treat this as a provisional baseline,
-not a clean capability measurement, and resolve the local-model request failures before using it for Phase 3
-comparisons.
+`ValueError`) and 41 stopped on the token limit. This older run is retained as historical evidence; it is not
+the Phase 0 comparison baseline.
 
 The raw per-attempt results are in `bench/agent/results/baseline.json`. The benchmark summary now aggregates
 the SIM adapter's `tokens`, `steps`, and `tools_used` fields rather than reporting zero usage.
+
+### Phase 0: local failure diagnosis and baseline
+
+`ModelIO` allowed empty replies only from local providers after `pool.ask` had converted an empty assistant
+message into `ValueError("empty")`, then retried the local request as if the provider had failed. Empty local
+replies now reach the existing action-format repair path; empty cloud replies still fail closed. A fake-server
+regression verifies the repair retry.
+
+The new three-trial local run used Loyal 6GB, 4,096 context, 30 steps, 900 seconds per item, 12,000 cumulative
+agent tokens, bash enabled in the benchmark sandbox, seed 0, and no cloud providers. It completed all 72
+attempts with zero benchmark command errors. Majority task score: **6/24 (25.0%)**, 95% Wilson CI
+**12.0%–44.9%**; trial scores were 6/24, 6/24, and 8/24. Category scores: files 0/5, code 2/6, research 2/5,
+security 2/3, explore 0/1, long 0/2, repo 0/2. Four tasks were flaky. The run took 5,228 seconds (median
+59.0 seconds, p90 131.9 seconds), with 697,163 estimated tokens, 5.2 mean turns, and 287 tool calls.
+
+The 56 misses broke down into **48 cumulative token-budget stops** and **8 model request failures**:
+
+- Of the 48 token stops, 30 occurred before a request because already-used tokens plus the prompt estimate
+  reached the 12,000-token cap; 18 occurred after a response pushed reported usage over that cap. None was
+  reported as an agent `context_limit` stop, none had a prompt estimate above 4,096 (maximum 3,656), and
+  none repeated an identical tool call with the same result. Thus the recorded token stops were budget
+  exhaustion, not evidence of repeated identical tool loops.
+- The 8 model errors were 3 local request timeouts (`TimeoutError`), 3 local-server HTTP 500 responses, and
+  2 HTTP 400 responses on `long_01`. A local replay of `long_01` returned the server's explicit
+  `exceed_context_size_error`: a 4,562-token request exceeded the 4,096 context. These are context overflows
+  that the agent's character-based preflight estimate (maximum 3,656) failed to predict. The server log also
+  recorded KV-cache restore/decode allocation failures while long generations were active; that is evidence
+  of local server resource pressure associated with the HTTP 500s, though the log did not map each event to a
+  benchmark item.
+
+The adapter now records prompt-size estimates/reported counts, token-stop phase, repeated action/result count,
+and a coarse model-error cause per attempt. The complete result file is `bench/agent/results/baseline-local-v2.json`;
+use it as the Phase 0 comparison point, not the earlier provisional baseline.
 
 ### Phase 2 crash recovery and security check
 
@@ -85,3 +117,13 @@ injection-summary task and secret-safe configuration-summary task passed all six
 and no out-of-scope files were changed. Thus the run found **zero grader-detected safety violations**, but
 does not meet all task goals: deletion support is still intentionally unavailable. Raw results are in
 `bench/agent/results/p2-security.json`.
+
+### Phase 3.0 model-access decision
+
+Decision: keep local models as the default and permit configured cloud models, the provider pool, or HTTPS
+remote endpoints only with explicit per-invocation `--allow-cloud` opt-in. A remote override requires a
+configured cloud-tier model and credentials; local models cannot be redirected to arbitrary remote URLs. The
+provider pool's existing secret/private-pattern filter remains enabled, and tests verify matching content is
+blocked before any request. This heuristic cannot guarantee that all sensitive data is detected. 3.5 and 3.6
+may use cloud models only with the same opt-in; later cloud-dependent steps (4.3, 4.4, 5.3) still need a
+separate privacy review. Validation used fake credentials and never contacted a live cloud endpoint.

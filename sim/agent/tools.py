@@ -375,7 +375,7 @@ class AgentTools:
                 found[relative.as_posix()] = (path.stat().st_size, digest.hexdigest())
         return found
 
-    def bash(self, command: str, timeout: int = 120, cwd: str = ".") -> str:
+    def bash(self, command: str, timeout: int = 120, cwd: str = ".", _apply_changes: bool = True) -> str:
         if not isinstance(command, str) or not command.strip():
             raise AgentToolError("command must be non-empty text")
         if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 300:
@@ -514,6 +514,15 @@ class AgentTools:
                     "sandbox command deleted repository files; no changes were applied: "
                     + ", ".join(deleted[:5])
                 )
+            if not _apply_changes:
+                text = _SECRET_VALUE.sub("[REDACTED]", captured.decode("utf-8", "replace"))
+                suffix = "\n[output truncated]" if output_truncated else ""
+                updates = (
+                    "\nverification changes discarded: " + ", ".join(changed)
+                    if changed
+                    else "\nverification made no file changes"
+                )
+                return f"exit_code={exit_code}\n{text}{suffix}{updates}"
             total = sum((workspace / path).stat().st_size for path in changed)
             if total > _MAX_CHANGE_BYTES:
                 raise AgentToolError("sandbox changes exceed the 10 MB writeback limit; no changes were applied")
@@ -531,6 +540,15 @@ class AgentTools:
             suffix = "\n[output truncated]" if output_truncated else ""
             updates = f"\nfiles changed: {', '.join(changed)}" if changed else "\nfiles changed: none"
             return f"exit_code={exit_code}\n{text}{suffix}{updates}"
+
+    def verify(self, command: str, timeout: int = 120, cwd: str = ".") -> dict[str, Any]:
+        output = self.bash(command, timeout, cwd, _apply_changes=False)
+        first_line, _, remainder = output.partition("\n")
+        match = re.fullmatch(r"exit_code=(\d+)", first_line)
+        if not match:
+            raise AgentToolError("verification command returned an invalid sandbox result")
+        passed = int(match.group(1)) == 0 and "verification changes discarded:" not in remainder
+        return {"passed": passed, "output": output}
 
     def _apply_sandbox_changes(self, workspace: pathlib.Path, changed: list[str]) -> None:
         for relative in changed:

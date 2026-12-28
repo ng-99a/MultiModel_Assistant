@@ -196,13 +196,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Start a local SIM chat or interactive coding-agent session")
     parser.add_argument("task", nargs="*", help="optional one-shot read-only task")
     parser.add_argument("--repo", default=".", help="repository directory (default: current directory)")
-    parser.add_argument("--model", default="loyal", help="configured local model")
+    parser.add_argument("--model", default="loyal", help="local/cloud model or pool[:task]")
+    parser.add_argument(
+        "--allow-cloud",
+        action="store_true",
+        help="opt in for this interactive session to sending prompts, tool results, and history to a cloud model",
+    )
     parser.add_argument("--max-steps", type=int, default=20)
     parser.add_argument("--mode", choices=("plan", "default", "accept-edits", "sandbox-auto"), default="default")
     parser.add_argument("--resume", help="resume this agent session when starting the REPL")
     args = parser.parse_args(argv)
+    if args.task and args.allow_cloud:
+        parser.error("--allow-cloud is available for interactive coding-agent sessions, not one-shot read-only chat")
     if not args.task:
-        return interactive_repl(args.repo, args.model, args.mode, args.resume)
+        return interactive_repl(args.repo, args.model, args.mode, args.resume, allow_cloud=args.allow_cloud)
     try:
         loop = ChatLoop(_local_model(args.model), args.repo, args.max_steps)
         result = loop.run(" ".join(args.task))
@@ -221,26 +228,32 @@ def interactive_repl(
     input_fn: Callable[[str], str] = input,
     output_fn: Callable[[str], None] = print,
     model_factory: Callable[[str], Any] | None = None,
+    allow_cloud: bool = False,
 ) -> int:
     if __package__:
         from .agent.checkpoints import CheckpointManager
+        from .agent.budget import CloudBudget
         from .agent.loop import AgentLoop, SYSTEM
         from .agent.modelio import ModelIO
         from .agent.notes import system_prompt_with_notes
         from .agent.permissions import MODES, Permissions, load_rules, sandbox_self_test
+        from .agent.routing import load_routing_config
         from .agent.session import SessionStore
         from .agent.tools import AgentTools
     else:
         from agent.checkpoints import CheckpointManager
+        from agent.budget import CloudBudget
         from agent.loop import AgentLoop, SYSTEM
         from agent.modelio import ModelIO
         from agent.notes import system_prompt_with_notes
         from agent.permissions import MODES, Permissions, load_rules, sandbox_self_test
+        from agent.routing import load_routing_config
         from agent.session import SessionStore
         from agent.tools import AgentTools
 
     try:
         root = pathlib.Path(repo).resolve(strict=True)
+        routing_config = load_routing_config(root)
         rules = load_rules(root)
         sandbox_verified = False
         if mode == "sandbox-auto":
@@ -253,7 +266,7 @@ def interactive_repl(
 
     current_mode = mode
     last_session_id = resume_id
-    make_model = model_factory or ModelIO
+    make_model = model_factory or (lambda name: ModelIO(name, allow_cloud=allow_cloud, repo_root=root))
 
     def ask_approval(action: dict[str, Any]) -> bool:
         name = action.get("name", "tool")
@@ -303,8 +316,14 @@ def interactive_repl(
             on_change=show_diff,
         )
         output_fn(f"Session: {store.session_id}")
+        model = make_model(model_name)
+        if getattr(model, "is_cloud", False):
+            model.request_guard = CloudBudget(root, store.session_id, routing_config.budgets)
+            output_fn(
+                "Cloud model active under repository policy; requests are budgeted and privacy-checked."
+            )
         result = AgentLoop(
-            make_model(model_name),
+            model,
             tools,
             permissions,
             session=store,

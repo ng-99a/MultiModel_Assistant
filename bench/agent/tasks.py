@@ -102,7 +102,8 @@ def run_py(wd, code, timeout=60):
                 cmd += ["--ro-bind-try", path, path]
             cmd += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/tmp/pycache",
                     "--bind", cache, "/tmp/pycache", "--bind", wd, "/workspace", "--chdir", "/workspace",
-                    sys.executable, "-I", "-X", "pycache_prefix=/tmp/pycache", "-"]
+                    getattr(sys, "_base_executable", sys.executable), "-I", "-X",
+                    "pycache_prefix=/tmp/pycache", "-"]
             r = subprocess.run(cmd, input=script, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, "timed out"
