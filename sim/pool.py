@@ -1,6 +1,6 @@
 """Free-API pool: many providers, many keys per provider (also several accounts of one model), task-based routing, key rotation, cooldowns, failover, local fallback.
 Keys live only in sim/pool.json (chmod 600, never printed). Config shape: see sim/pool.example.json."""
-import json, os, pathlib, re, threading, time, urllib.request, urllib.error
+import datetime, fcntl, json, math, os, pathlib, re, stat, tempfile, threading, time, urllib.request, urllib.error
 HERE = pathlib.Path(__file__).parent
 CFG = pathlib.Path(os.environ.get("SIM_POOL", HERE / "pool.json"))
 STATE = pathlib.Path(os.environ.get("SIM_POOL_STATE", HERE.parent / "state" / "pool_state.json"))
@@ -36,10 +36,27 @@ class Pool:
     def __init__(self, cfg=None, state_path=None, clock=time.time):
         self.cfg = cfg if cfg is not None else json.loads(CFG.read_text())
         self.sp = pathlib.Path(state_path) if state_path else STATE
+        self.budget_path = self.sp.with_name(self.sp.name + ".budgets.json")
+        self.budget_lock_path = self.sp.with_name(self.sp.name + ".budgets.lock")
         self.clock = clock
         self.st = json.loads(self.sp.read_text()) if self.sp.exists() else {}
         self.recent = {}  # key id -> request times (sliding window, memory only)
         self.lock = threading.RLock()
+        for provider, settings in self.cfg["providers"].items():
+            for flag in ("code_ok", "private_ok"):
+                if flag in settings and type(settings[flag]) is not bool:
+                    raise PoolError(f"{provider}.{flag} must be a boolean")
+            for cap in ("tpm", "rpd", "tpd"):
+                value = settings.get(cap)
+                if value is not None and (type(value) is not int or value < 1):
+                    raise PoolError(f"{provider}.{cap} must be a positive integer or null")
+            expires_at = settings.get("expires_at")
+            if expires_at is not None and (
+                type(expires_at) not in (int, float)
+                or not math.isfinite(expires_at)
+                or expires_at <= 0
+            ):
+                raise PoolError(f"{provider}.expires_at must be a positive timestamp or null")
 
     # ---- keys
     def keys(self, prov):
@@ -63,6 +80,9 @@ class Pool:
 
     def available(self, k):
         s, now = self._s(k["id"]), self.clock()
+        expires_at = self.cfg["providers"][k["id"].split("/", 1)[0]].get("expires_at")
+        if expires_at is not None and (type(expires_at) not in (int, float) or now >= expires_at):
+            return False
         if s["dead"] or s["until"] > now:
             return False
         if k["rpm"]:
@@ -89,6 +109,9 @@ class Pool:
     def wait_time(self, prov):
         """Seconds until some key of this provider is usable (0 if one is now, None if every key is dead or none exist)."""
         now, best = self.clock(), None
+        expires_at = self.cfg["providers"][prov].get("expires_at")
+        if expires_at is not None and (type(expires_at) not in (int, float) or now >= expires_at):
+            return None
         for k in self.keys(prov):
             st = self._s(k["id"])
             if st["dead"]:
@@ -105,7 +128,7 @@ class Pool:
         return [(c["provider"], c["model"]) if isinstance(c, dict) else tuple(c.split(":", 1)) for c in t]
 
     def validate_payload(self, model, messages, tools=None, temperature=0, max_tokens=2000,
-                         presence_penalty=None, allow_private=False):
+                         presence_penalty=None, allow_private=False, private_ok=False):
         body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
         if tools:
             body["tools"] = tools
@@ -117,12 +140,110 @@ class Pool:
             raise PoolError(
                 "blocked: outgoing payload references a protected path; not sent to any cloud API"
             )
-        if not allow_private and (SECRET.search(normalized) or PRIVATE.search(normalized)):
+        if SECRET.search(normalized):
+            raise PoolError(
+                "blocked: outgoing payload contains a secret; not sent to any cloud API"
+            )
+        if PRIVATE.search(normalized) and not (allow_private and private_ok):
             raise PoolError(
                 "blocked: outgoing payload looks private (secret, password, audio or speaker data); "
-                "not sent to any cloud API"
+                "provider permission and explicit caller opt-in are both required"
             )
         return max(1, (len(encoded) + 3) // 4)
+
+    def _provider_budget(self, provider, tokens, reserve):
+        settings = self.cfg["providers"][provider]
+        limits = {name: settings.get(name) for name in ("tpm", "rpd", "tpd")}
+        if not any(value is not None for value in limits.values()):
+            return
+        now = self.clock()
+        day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date().isoformat()
+        flags = os.O_RDWR | os.O_CREAT
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        self.budget_lock_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(self.budget_lock_path, flags, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            lock_info = os.fstat(fd)
+            if not stat.S_ISREG(lock_info.st_mode) or lock_info.st_nlink != 1:
+                raise PoolError("provider budget lock must be a single-link regular file")
+            os.fchmod(fd, 0o600)
+            if self.budget_path.is_symlink():
+                raise PoolError("provider budget state must not be a symlink")
+            if self.budget_path.exists():
+                state_info = self.budget_path.stat(follow_symlinks=False)
+                if not stat.S_ISREG(state_info.st_mode) or state_info.st_nlink != 1 or state_info.st_size > 10_000_000:
+                    raise PoolError("provider budget state must be a single-link regular file under 10 MB")
+                state = json.loads(self.budget_path.read_text(encoding="utf-8"))
+            else:
+                state = {"version": 1, "day": day, "daily": {}, "minute": {}}
+            if (
+                not isinstance(state, dict)
+                or set(state) != {"version", "day", "daily", "minute"}
+                or type(state["version"]) is not int
+                or state["version"] != 1
+                or not isinstance(state["day"], str)
+                or not isinstance(state["daily"], dict)
+                or not isinstance(state["minute"], dict)
+            ):
+                raise PoolError("provider budget state has an invalid structure")
+            if state["day"] > day:
+                raise PoolError("provider budget date moved backwards; refusing requests")
+            if state["day"] != day:
+                state["day"] = day
+                state["daily"] = {}
+            daily = state["daily"].setdefault(provider, {"requests": 0, "tokens": 0})
+            events = state["minute"].setdefault(provider, [])
+            if (
+                not isinstance(daily, dict)
+                or set(daily) != {"requests", "tokens"}
+                or any(type(daily[name]) is not int or daily[name] < 0 for name in ("requests", "tokens"))
+                or not isinstance(events, list)
+                or any(
+                    not isinstance(event, list)
+                    or len(event) != 2
+                    or type(event[0]) not in (int, float)
+                    or type(event[1]) is not int
+                    or event[1] < 0
+                    for event in events
+                )
+            ):
+                raise PoolError("provider budget counters are invalid")
+            events[:] = [event for event in events if now - event[0] < 60]
+            if limits["tpm"] is not None and sum(event[1] for event in events) + tokens > limits["tpm"]:
+                raise PoolError(f"{provider} token-per-minute cap reached")
+            if limits["rpd"] is not None and daily["requests"] + 1 > limits["rpd"]:
+                raise PoolError(f"{provider} request-per-day cap reached")
+            if limits["tpd"] is not None and daily["tokens"] + tokens > limits["tpd"]:
+                raise PoolError(f"{provider} token-per-day cap reached")
+            if reserve:
+                daily["requests"] += 1
+                daily["tokens"] += tokens
+                events.append([now, tokens])
+                with tempfile.NamedTemporaryFile(
+                    "w", encoding="utf-8", dir=self.budget_path.parent, prefix=".pool-budget-", delete=False
+                ) as output:
+                    temporary = pathlib.Path(output.name)
+                    os.chmod(temporary, 0o600)
+                    json.dump(state, output, separators=(",", ":"))
+                    output.flush()
+                    os.fsync(output.fileno())
+                os.replace(temporary, self.budget_path)
+                directory_fd = os.open(self.budget_path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+        except PoolError:
+            raise
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+            raise PoolError(f"could not check {provider} budget: {type(exc).__name__}") from exc
+        finally:
+            if "fd" in locals():
+                os.close(fd)
+            if "temporary" in locals():
+                temporary.unlink(missing_ok=True)
 
     def _fail(self, k, code, body, headers):
       with self.lock:
@@ -157,21 +278,38 @@ class Pool:
         for prov, model in (candidates or self.candidates(task)):
             if prov not in self.cfg["providers"] or self.st.get(f"bad/{prov}/{model}", {}).get("until", 0) > self.clock():
                 continue
-            input_tokens = self.validate_payload(
-                model,
-                msgs,
-                tools=tools,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                presence_penalty=presence_penalty,
-                allow_private=allow_private,
-            )
+            provider_settings = self.cfg["providers"][prov]
+            if task == "code" and provider_settings.get("code_ok") is not True:
+                tried.append(f"{prov}:code-not-authorized")
+                continue
+            try:
+                input_tokens = self.validate_payload(
+                    model,
+                    msgs,
+                    tools=tools,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    presence_penalty=presence_penalty,
+                    allow_private=allow_private,
+                    private_ok=provider_settings.get("private_ok") is True,
+                )
+                self._provider_budget(prov, input_tokens + max_tokens, reserve=False)
+            except PoolError as e:
+                if "secret" in str(e) or "protected path" in str(e):
+                    raise
+                tried.append(f"{prov}:{str(e)}")
+                continue
             for _ in range(len(self.keys(prov)) or 0):
                 k = self.pick(prov)
                 if not k:
                     break
                 if before_request:
                     before_request(prov, model, input_tokens, max_tokens)
+                try:
+                    self._provider_budget(prov, input_tokens + max_tokens, reserve=True)
+                except PoolError as e:
+                    tried.append(f"{prov}:{str(e)}")
+                    break
                 try:
                     body = {"model": model, "messages": msgs, "temperature": temperature, "max_tokens": max_tokens}
                     if tools:
@@ -215,7 +353,13 @@ class Pool:
         for prov in self.cfg["providers"]:
             for k in self.keys(prov):
                 s = self._s(k["id"])
-                state = "dead (auth)" if s["dead"] else (f"cooling {int(s['until'] - now)}s" if s["until"] > now else "ready")
+                expires_at = self.cfg["providers"][prov].get("expires_at")
+                state = (
+                    "expired" if expires_at is not None and now >= expires_at else
+                    "dead (auth)" if s["dead"] else
+                    f"cooling {int(s['until'] - now)}s" if s["until"] > now else
+                    "ready"
+                )
                 rows.append({"key": k["id"], "mask": k["key"][:3] + "…" + k["key"][-2:], "state": state, "ok": s["ok"], "fail": s["fail"]})
         return rows
 

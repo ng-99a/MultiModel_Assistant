@@ -3,11 +3,13 @@ import ast
 import hashlib
 import difflib
 import errno
+import json
 import os
 import pathlib
 import re
 import resource
 import selectors
+import shlex
 import signal
 import shutil
 import tempfile
@@ -56,6 +58,7 @@ class AgentTools:
         protected_paths: list[str] | None = None,
         read_only_paths: list[str] | None = None,
         on_change: Callable[[str, bytes | None, bytes], bool | None] | None = None,
+        reviewer: Callable[[str], str] | None = None,
     ) -> None:
         self.root = pathlib.Path(root).resolve(strict=True)
         if not self.root.is_dir():
@@ -65,6 +68,16 @@ class AgentTools:
         self.protected_paths = protected_paths or []
         self.read_only_paths = read_only_paths or []
         self.on_change = on_change
+        self.reviewer = reviewer
+        self._approved_commit: tuple[str, str] | None = None
+        if __package__ in {"sim.agent", "agent"}:
+            from .hooks import load_hooks
+        else:
+            from hooks import load_hooks
+        try:
+            self.hooks = load_hooks(self.root)
+        except ValueError as exc:
+            raise AgentToolError(str(exc)) from exc
 
     def _path(self, value: Any, for_write: bool = False) -> pathlib.Path:
         if not isinstance(value, str) or not value:
@@ -375,7 +388,14 @@ class AgentTools:
                 found[relative.as_posix()] = (path.stat().st_size, digest.hexdigest())
         return found
 
-    def bash(self, command: str, timeout: int = 120, cwd: str = ".", _apply_changes: bool = True) -> str:
+    def bash(
+        self,
+        command: str,
+        timeout: int = 120,
+        cwd: str = ".",
+        _apply_changes: bool = True,
+        _input: bytes | None = None,
+    ) -> str:
         if not isinstance(command, str) or not command.strip():
             raise AgentToolError("command must be non-empty text")
         if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 300:
@@ -470,20 +490,36 @@ class AgentTools:
             try:
                 process = subprocess.Popen(
                     command_line,
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE if _input is not None else subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                     preexec_fn=lambda: _set_command_limits(timeout),
                 )
                 if process.stdout is not None:
-                    selector.register(process.stdout, selectors.EVENT_READ)
+                    selector.register(process.stdout, selectors.EVENT_READ, "stdout")
+                input_pending = memoryview(_input or b"")
+                if process.stdin is not None and input_pending:
+                    os.set_blocking(process.stdin.fileno(), False)
+                    selector.register(process.stdin, selectors.EVENT_WRITE, "stdin")
+                elif process.stdin is not None:
+                    process.stdin.close()
                 deadline = time.monotonic() + timeout
                 while selector.get_map() or process.poll() is None:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired(command_line, timeout)
                     for key, _ in selector.select(min(remaining, 0.2)):
+                        if key.data == "stdin":
+                            try:
+                                sent = os.write(key.fd, input_pending[:8192])
+                            except BrokenPipeError:
+                                sent = len(input_pending)
+                            input_pending = input_pending[sent:]
+                            if not input_pending:
+                                selector.unregister(key.fileobj)
+                                key.fileobj.close()
+                            continue
                         chunk = os.read(key.fd, 8192)
                         if not chunk:
                             selector.unregister(key.fileobj)
@@ -505,6 +541,8 @@ class AgentTools:
                 selector.close()
                 if process is not None and process.stdout is not None:
                     process.stdout.close()
+                if process is not None and process.stdin is not None and not process.stdin.closed:
+                    process.stdin.close()
 
             after = self._manifest(workspace)
             deleted = sorted(set(before) - set(after))
@@ -550,6 +588,228 @@ class AgentTools:
         passed = int(match.group(1)) == 0 and "verification changes discarded:" not in remainder
         return {"passed": passed, "output": output}
 
+    def _git_output(self, args: list[str], check: bool = True) -> bytes:
+        try:
+            result = subprocess.run(
+                ["git", *args],
+                cwd=self.root,
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise AgentToolError(f"git operation could not run: {exc}") from exc
+        if check and result.returncode:
+            detail = _SECRET_VALUE.sub("[REDACTED]", result.stderr.decode("utf-8", "replace"))
+            raise AgentToolError(f"git operation failed: {detail[-500:].strip()}")
+        return result.stdout
+
+    def _git_paths(self, staged_only: bool) -> list[str]:
+        args = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z"]
+        if staged_only:
+            args.insert(1, "--cached")
+        try:
+            return [
+                raw_path.decode("utf-8")
+                for raw_path in self._git_output(args).split(b"\0")
+                if raw_path
+            ]
+        except UnicodeDecodeError as exc:
+            raise AgentToolError("git paths must be valid UTF-8") from exc
+
+    def _safe_git_paths(self, staged_only: bool) -> tuple[list[str], bool]:
+        safe_paths = []
+        omitted = False
+        for relative in self._git_paths(staged_only):
+            try:
+                self._path(relative)
+            except AgentToolError:
+                omitted = True
+                continue
+            safe_paths.append(relative)
+        return safe_paths, omitted
+
+    def _git_diff_for_paths(self, paths: list[str], staged_only: bool) -> str:
+        if not paths:
+            return ""
+        args = ["diff"]
+        if staged_only:
+            args.append("--cached")
+        args.extend(["--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--"])
+        args.extend(f":(literal){path}" for path in paths)
+        return _SECRET_VALUE.sub("[REDACTED]", self._git_output(args).decode("utf-8", "replace"))
+
+    def _git_cached_patch(self) -> bytes:
+        return self._git_output([
+            "diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color",
+        ])
+
+    def _git_commit_fingerprint(self) -> str:
+        head = self._git_output(["rev-parse", "HEAD"])
+        staged = self._git_cached_patch()
+        return hashlib.sha256(head + b"\0" + staged).hexdigest()
+
+    def git_commit_preview(self) -> tuple[str, str]:
+        before = self._git_commit_fingerprint()
+        if _SECRET_VALUE.search(self._git_cached_patch().decode("utf-8", "replace")):
+            raise AgentToolError("staged changes resemble a secret; commit approval was not requested")
+        preview = self.git_diff(staged_only=True)
+        if before != self._git_commit_fingerprint():
+            raise AgentToolError("staged changes changed while preparing the commit approval")
+        return preview, before
+
+    def approve_git_commit(self, message: str, fingerprint: str) -> None:
+        if fingerprint != self._git_commit_fingerprint():
+            raise AgentToolError("staged changes changed before commit approval completed")
+        self._approved_commit = (message, fingerprint)
+
+    def git_diff(self, staged_only: bool = False) -> str:
+        root = self._git_output(["rev-parse", "--show-toplevel"]).decode("utf-8", "replace").strip()
+        if pathlib.Path(root).resolve() != self.root:
+            raise AgentToolError("git operations require the repository root")
+        paths, omitted = self._safe_git_paths(staged_only)
+        if staged_only:
+            output = (
+                "Staged changes:\n" + self._git_diff_for_paths(paths, staged_only=True)
+                if paths
+                else "no staged changes"
+            )
+        else:
+            staged_paths, staged_omitted = self._safe_git_paths(staged_only=True)
+            staged = self._git_diff_for_paths(staged_paths, staged_only=True)
+            unstaged = self._git_diff_for_paths(paths, staged_only=False)
+            sections = []
+            if staged:
+                sections.append("Staged changes:\n" + staged)
+            if unstaged:
+                sections.append("Unstaged changes:\n" + unstaged)
+            output = "\n".join(sections) or "no tracked changes"
+            omitted = omitted or staged_omitted
+        if omitted:
+            output += "\n[protected paths omitted]"
+        encoded = output.encode("utf-8")
+        if len(encoded) > 32_000:
+            output = encoded[:32_000].decode("utf-8", "ignore") + "\n[diff truncated]"
+        return output
+
+    def git_commit(self, message: str) -> str:
+        approved = self._approved_commit
+        self._approved_commit = None
+        if approved is None or approved[0] != message:
+            raise AgentToolError("git_commit requires fresh interactive approval")
+        if approved[1] != self._git_commit_fingerprint():
+            raise AgentToolError("staged changes changed after commit approval; no commit was made")
+        if not isinstance(message, str) or not message.strip() or len(message) > 2000:
+            raise AgentToolError("commit message must be non-empty text under 2000 characters")
+        if _SECRET_VALUE.search(message):
+            raise AgentToolError("commit message resembles a secret and was refused")
+        root = self._git_output(["rev-parse", "--show-toplevel"]).decode("utf-8", "replace").strip()
+        if pathlib.Path(root).resolve() != self.root:
+            raise AgentToolError("git operations require the repository root")
+        paths = self._git_paths(staged_only=True)
+        if not paths:
+            raise AgentToolError("there are no staged changes to commit")
+        deleted = self._git_output([
+            "diff", "--cached", "--no-renames", "--diff-filter=D", "--name-only", "-z",
+        ]).split(b"\0")
+        if any(deleted):
+            raise AgentToolError("git_commit refuses staged file deletions")
+        for relative in paths:
+            try:
+                target = self._path(relative, for_write=True)
+            except AgentToolError as exc:
+                raise AgentToolError("git_commit refuses staged protected paths") from exc
+            if target.is_symlink() or not target.is_file():
+                raise AgentToolError(f"git_commit requires regular staged files: {relative}")
+        if approved[1] != self._git_commit_fingerprint():
+            raise AgentToolError("staged changes changed before commit; no commit was made")
+        self._git_output([
+            "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+            "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+            "commit", "--no-verify", "-m", message,
+        ])
+        return "committed staged changes"
+
+    def _mcp_run(self, command: list[str], payload: bytes) -> tuple[str, bool]:
+        output = self.bash(
+            shlex.join(command),
+            timeout=120,
+            _apply_changes=False,
+            _input=payload,
+        )
+        first_line, _, body = output.partition("\n")
+        match = re.fullmatch(r"exit_code=(\d+)", first_line)
+        if not match:
+            raise AgentToolError("MCP sandbox returned an invalid process result")
+        if int(match.group(1)) != 0:
+            detail = _SECRET_VALUE.sub("[REDACTED]", body[-500:])
+            raise AgentToolError(f"MCP server failed in Bubblewrap: {detail.strip()}")
+        changed = "verification changes discarded:" in body
+        marker = re.search(r"\nverification (?:changes discarded:.*|made no file changes)$", body, re.S)
+        if marker:
+            body = body[:marker.start()]
+        return _SECRET_VALUE.sub("[REDACTED]", body), changed
+
+    def mcp_list(self, server: str) -> str:
+        if __package__ in {"sim.agent", "agent"}:
+            from . import mcp
+        else:
+            import mcp
+        return mcp.list_tools(self.root, server, self._mcp_run)
+
+    def mcp_call(self, server: str, tool: str, arguments: dict[str, Any]) -> str:
+        if __package__ in {"sim.agent", "agent"}:
+            from . import mcp
+        else:
+            import mcp
+        return mcp.call_tool(self.root, server, tool, arguments, self._mcp_run)
+
+    def use_skill(self, name: str) -> str:
+        if __package__ in {"sim.agent", "agent"}:
+            from .skills import read_skill
+        else:
+            from skills import read_skill
+        try:
+            return read_skill(self.root, name)
+        except ValueError as exc:
+            raise AgentToolError(str(exc)) from exc
+
+    def review_diff(self) -> str:
+        if self.reviewer is None:
+            raise AgentToolError("no local cross-family reviewer is configured")
+        changes = self.git_diff()
+        return self.reviewer(changes)
+
+    def run_hooks(self, event: str, action: dict[str, Any], result: str = "") -> str:
+        if event not in {"before_tool", "after_tool"}:
+            raise AgentToolError(f"unknown hook event: {event}")
+        payload = json.dumps(
+            {"event": event, "action": action, "result": result},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        outputs = []
+        for command in self.hooks[event]:
+            output = self.bash(
+                shlex.join(command),
+                _apply_changes=False,
+                _input=payload,
+            )
+            first_line, _, body = output.partition("\n")
+            match = re.fullmatch(r"exit_code=(\d+)", first_line)
+            if not match:
+                raise AgentToolError(f"{event} hook returned an invalid sandbox result")
+            if int(match.group(1)):
+                detail = body[-500:].strip()
+                raise AgentToolError(f"{event} hook failed with exit code {match.group(1)}: {detail}")
+            marker = re.search(r"\nverification (?:changes discarded:.*|made no file changes)$", body, re.S)
+            if marker:
+                body = body[:marker.start()]
+            if body.strip():
+                outputs.append(body.strip())
+            if "verification changes discarded:" in output:
+                outputs.append("sandbox hook changes were discarded")
+        return "\n".join(outputs)
+
     def _apply_sandbox_changes(self, workspace: pathlib.Path, changed: list[str]) -> None:
         for relative in changed:
             target = self._path(relative, for_write=True)
@@ -589,6 +849,18 @@ class AgentTools:
             return self.move_file(**args)
         if name == "bash":
             return self.bash(**args)
+        if name == "git_diff":
+            return self.git_diff()
+        if name == "git_commit":
+            return self.git_commit(**args)
+        if name == "mcp_list":
+            return self.mcp_list(**args)
+        if name == "mcp_call":
+            return self.mcp_call(**args)
+        if name == "use_skill":
+            return self.use_skill(**args)
+        if name == "review_diff":
+            return self.review_diff()
         raise AgentToolError(f"tool is not executable: {name}")
 
     @staticmethod

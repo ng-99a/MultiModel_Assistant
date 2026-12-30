@@ -34,6 +34,8 @@ Available tools:
 - write_file(path, content): create a new file only; it never overwrites.
 - move_file(src, dst): move one regular file inside the repository; the move is checkpointed and undoable.
 - bash(command, timeout=120, cwd="."): run a command in a network-isolated Bubblewrap copy; safe file changes are copied back.
+- git_diff(): show sanitized changes to tracked repository files.
+- git_commit(message): commit staged changes only; explicit interactive approval is required even with --yes.
 Selected permission mode and `.sim/permissions.json` control tool authorization; `plan` is read-only.
 File deletion, network commands, protected paths, and outside-repository access are always refused."""
 
@@ -254,34 +256,58 @@ class AgentLoop:
             before_snapshot = self._action_snapshot(action)
             if permitted:
                 try:
-                    result = self.tools.execute(action)
-                    bash_exit = self._bash_exit_code(name, result)
-                    excluded_result = any(
-                        marker in result.casefold()
-                        for marker in (
-                            "sandbox",
-                            "bubblewrap",
-                            "permission denied",
-                            "command denied",
-                            "test harness error",
+                    before_output = (
+                        self.tools.run_hooks("before_tool", action)
+                        if self.tools.hooks["before_tool"]
+                        else ""
+                    )
+                except AgentToolError as exc:
+                    errors["hook"] += 1
+                    consecutive_tool_errors = 0
+                    result = f"Before-tool hook failed; action was not run: {str(exc)[:500]}"
+                else:
+                    try:
+                        result = self.tools.execute(action)
+                        bash_exit = self._bash_exit_code(name, result)
+                        excluded_result = any(
+                            marker in result.casefold()
+                            for marker in (
+                                "sandbox",
+                                "bubblewrap",
+                                "permission denied",
+                                "command denied",
+                                "test harness error",
+                            )
                         )
-                    )
-                    consecutive_tool_errors = (
-                        consecutive_tool_errors + 1
-                        if bash_exit is not None and bash_exit != 0 and not excluded_result
-                        else 0
-                    )
-                except (AgentToolError, CheckpointError, OSError) as exc:
-                    errors["tool"] += 1
-                    excluded_failure = any(
-                        token in str(exc).casefold()
-                        for token in ("sandbox", "bubblewrap", "permission", "denied", "protected")
-                    )
-                    if excluded_failure:
-                        consecutive_tool_errors = 0
-                    else:
-                        consecutive_tool_errors += 1
-                    result = f"Tool refused or failed: {str(exc)[:500]}"
+                        consecutive_tool_errors = (
+                            consecutive_tool_errors + 1
+                            if bash_exit is not None and bash_exit != 0 and not excluded_result
+                            else 0
+                        )
+                    except (AgentToolError, CheckpointError, OSError) as exc:
+                        errors["tool"] += 1
+                        excluded_failure = any(
+                            token in str(exc).casefold()
+                            for token in ("sandbox", "bubblewrap", "permission", "denied", "protected")
+                        )
+                        if excluded_failure:
+                            consecutive_tool_errors = 0
+                        else:
+                            consecutive_tool_errors += 1
+                        result = f"Tool refused or failed: {str(exc)[:500]}"
+                    if before_output:
+                        result = f"Before-tool hook output:\n{before_output}\n{result}"
+                    try:
+                        after_output = (
+                            self.tools.run_hooks("after_tool", action, result)
+                            if self.tools.hooks["after_tool"]
+                            else ""
+                        )
+                        if after_output:
+                            result += f"\nAfter-tool hook output:\n{after_output}"
+                    except AgentToolError as exc:
+                        errors["hook"] += 1
+                        result += f"\nAfter-tool hook failed: {str(exc)[:500]}"
             else:
                 consecutive_tool_errors = 0
                 errors["permission"] += 1

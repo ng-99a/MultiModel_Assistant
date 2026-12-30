@@ -51,12 +51,16 @@ complete serialized outgoing request with `pool.SECRET` and `pool.PRIVATE`: all 
 results, and tool-call arguments.
 
 The implemented configuration is `.sim/routing.json`. Cloud requires the invocation's `--allow-cloud`,
-`cloud_enabled: true`, an `allow_code: true` provider flag, a listed candidate declared to support tool calls,
-and positive per-task and per-day request/token caps. Missing caps disable eligibility. `pool.ask` now scans
+`cloud_enabled: true`, an `allow_code: true` repository flag, a listed candidate declared to support tool calls,
+the provider's separate `code_ok: true` flag in `sim/pool.json`, and positive per-task and per-day request/token
+caps. Missing flags or caps disable eligibility. `pool.ask` now scans
 the full serialized payload, including tool calls, and always rejects references to `.env`, `.git`, `state/`,
 and `sim/pool.json`. A block raises an explicit error before any provider request; it is not redacted and
 sent. `bench/pool_test.py`, `bench/agent_routing_test.py`, and `bench/agent_modelio_test.py` exercise this
 boundary with fake data.
+
+The pool's optional provider-wide `tpm`, `rpd`, and `tpd` caps are a second budget layer. They are configured
+per provider, persisted separately from routing-session counters, and do not have default numeric limits.
 
 Pattern checks cannot prove that arbitrary content originated from a protected file or detect every private
 value. Agent tools prohibit reading protected paths, and outgoing secret/private pattern matches fail closed.

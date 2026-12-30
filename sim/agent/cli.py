@@ -5,6 +5,7 @@ import pathlib
 import sys
 from collections.abc import Sequence
 
+from .best_of_n import BestOfNError, run_best_of_n
 from .checkpoints import CheckpointManager
 from .budget import CloudBudget
 from .loop import AgentLoop, SYSTEM
@@ -12,6 +13,7 @@ from .modelio import ModelIO, ModelIOError
 from .notes import system_prompt_with_notes
 from .permissions import Permissions, PermissionsError, load_rules, sandbox_self_test
 from .routing import RoutedModel, RoutingConfigError, load_routing_config
+from .reviewer import LocalReviewer, model_family
 from .session import SessionStore, SessionStoreError
 from .tools import AgentToolError, AgentTools
 
@@ -50,16 +52,60 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-wall-time", type=int, default=900)
     parser.add_argument("--max-tokens", type=int, default=12_000)
     parser.add_argument("--verify", help="run this command in the no-network sandbox after a final answer")
+    parser.add_argument(
+        "--reviewer",
+        help="optional local model from a different configured family for read-only diff reviews",
+    )
+    parser.add_argument(
+        "--best-of",
+        type=int,
+        metavar="N",
+        help="run N local candidates in separate Git worktrees, then choose a diff to apply",
+    )
     parser.add_argument("--dry-run-cloud", action="store_true", help="log cloud routing decisions without sending")
     args = parser.parse_args(argv)
     if args.resume and (args.task or args.session_id):
         parser.error("--resume cannot be combined with --task or --session-id")
     if not args.resume and not args.task:
         parser.error("a new session requires --task")
+    if args.best_of is not None:
+        if args.best_of < 2:
+            parser.error("--best-of must be at least 2")
+        if args.resume or args.session_id:
+            parser.error("--best-of cannot be combined with --resume or --session-id")
+        if args.route not in {None, "local"} or args.allow_cloud or args.dry_run_cloud:
+            parser.error("--best-of is local-only and cannot be combined with cloud routing options")
+        if args.reviewer:
+            parser.error("--best-of cannot be combined with --reviewer")
     try:
         repo = pathlib.Path(args.repo).resolve(strict=True)
+        if args.best_of is not None:
+            task_path = pathlib.Path(args.task).resolve(strict=True)
+            task = task_path.read_text(encoding="utf-8")
+            local_model = ModelIO(args.model, base_url=args.model_base_url, repo_root=repo)
+            if local_model.is_cloud:
+                raise ModelIOError("--best-of requires a local model")
+            result = run_best_of_n(
+                repo,
+                task,
+                args.best_of,
+                args.model,
+                base_url=args.model_base_url,
+                max_steps=args.max_steps,
+                max_wall_time=args.max_wall_time,
+                max_tokens=args.max_tokens,
+                verify=args.verify,
+                mode=args.mode,
+                no_bash=args.no_bash,
+            )
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if result["status"] in {"candidates_ready", "plan_only", "candidate_applied"} else 1
         routing_config = None if args.route == "local" else load_routing_config(repo)
         route = args.route or (routing_config.default_route if routing_config else "local")
+        if args.reviewer and (
+            route != "local" or args.allow_cloud or args.dry_run_cloud
+        ):
+            raise ModelIOError("--reviewer requires a local-only route")
         store = SessionStore(
             repo,
             args.resume or args.session_id,
@@ -98,6 +144,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ModelIOError(
                 "select a local model with --model; cloud agent candidates are configured in .sim/routing.json"
             )
+        if args.reviewer:
+            reviewer_model = ModelIO(args.reviewer, repo_root=repo)
+            if reviewer_model.is_cloud:
+                raise ModelIOError("--reviewer requires a local model")
+            if model_family(args.model) == model_family(args.reviewer):
+                raise ModelIOError("--reviewer must belong to a different configured model family")
+            local_model.review_enabled = True
+            tools.reviewer = LocalReviewer(reviewer_model)
         model = local_model
         if route != "local":
             if routing_config is None:
@@ -150,7 +204,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_tokens=args.max_tokens,
             session=store,
             history=history,
-            system_prompt=system_prompt_with_notes(repo, SYSTEM),
+            system_prompt=system_prompt_with_notes(
+                repo,
+                SYSTEM,
+                reviewer_available=bool(args.reviewer),
+            ),
             verify_command=args.verify,
         ).run(task)
         if isinstance(model, RoutedModel):
@@ -160,6 +218,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         UnicodeError,
         AgentToolError,
         ModelIOError,
+        BestOfNError,
         PermissionsError,
         RoutingConfigError,
         SessionStoreError,

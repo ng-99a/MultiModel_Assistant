@@ -134,6 +134,7 @@ try:
                     "base_url": f"http://127.0.0.1:{cloud_server.server_port}/v1",
                     "rpm": None,
                     "timeout": 10,
+                    "code_ok": True,
                     "keys": ["fake-key"],
                 },
             },

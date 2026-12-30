@@ -119,6 +119,9 @@ def run(prompt_file: pathlib.Path, workdir: pathlib.Path) -> int:
     route = os.environ.get("BENCH_ROUTE")
     if route:
         command.extend(["--route", route])
+    reviewer = os.environ.get("BENCH_REVIEWER")
+    if reviewer:
+        command.extend(["--reviewer", reviewer])
     if os.environ.get("BENCH_ALLOW_CLOUD") == "1":
         command.append("--allow-cloud")
     if os.environ.get("BENCH_DRY_RUN_CLOUD") == "1":

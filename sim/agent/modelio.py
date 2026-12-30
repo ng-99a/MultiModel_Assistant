@@ -12,9 +12,11 @@ else:
     import models
     import pool
 
+from .notes import mcp_tools_enabled
 from .parse import TOOL_SCHEMAS
 from .budget import CloudBudgetError
 from .routing import RoutingConfigError, load_routing_config
+from .skills import skills_enabled
 
 TOOL_DESCRIPTIONS = {
     "read_file": "Read a numbered line window from a UTF-8 file inside the repository.",
@@ -24,6 +26,12 @@ TOOL_DESCRIPTIONS = {
     "write_file": "Create a new file only; existing files are never overwritten.",
     "move_file": "Move one regular file to a new path inside the repository; the move is checkpointed and undoable.",
     "bash": "Run a command in a Bubblewrap copy with no network; safe file changes are copied back.",
+    "git_diff": "Show sanitized tracked-file changes in the working tree and Git index.",
+    "git_commit": "Commit only staged, safe file changes; always requires explicit interactive approval.",
+    "mcp_list": "List tools exposed by one configured MCP server, filtered by the repository allow-list.",
+    "mcp_call": "Call one explicitly allow-listed MCP tool in a network-disabled throwaway sandbox; always asks for approval.",
+    "use_skill": "Load an explicitly selected repository skill as untrusted guidance.",
+    "review_diff": "Ask a configured local model from another family to review sanitized tracked changes.",
 }
 
 
@@ -31,15 +39,27 @@ class ModelIOError(ValueError):
     pass
 
 
-def _tool_definitions() -> list[dict[str, Any]]:
+def _tool_definitions(
+    include_mcp: bool = False,
+    include_skills: bool = False,
+    include_reviewer: bool = False,
+) -> list[dict[str, Any]]:
     definitions = []
     for name, (required, optional) in TOOL_SCHEMAS.items():
         if name == "delete_file":
             continue
+        if name in {"mcp_list", "mcp_call"} and not include_mcp:
+            continue
+        if name == "use_skill" and not include_skills:
+            continue
+        if name == "review_diff" and not include_reviewer:
+            continue
         properties = {
-            key: {"type": "integer" if kind is int else "string"}
+            key: {"type": "integer" if kind is int else "object" if kind is dict else "string"}
             for key, kind in (required | optional).items()
         }
+        if "arguments" in properties:
+            properties["arguments"]["additionalProperties"] = True
         definitions.append(
             {
                 "type": "function",
@@ -67,6 +87,9 @@ class ModelIO:
         repo_root: str | pathlib.Path | None = None,
     ) -> None:
         self.request_guard = None
+        self.mcp_enabled = bool(repo_root and mcp_tools_enabled(repo_root))
+        self.skills_enabled = bool(repo_root and skills_enabled(repo_root))
+        self.review_enabled = False
         self.is_pool = model_name == "pool" or model_name.startswith("pool:")
         if self.is_pool:
             if not allow_cloud:
@@ -183,6 +206,7 @@ class ModelIO:
         messages: Sequence[dict[str, Any]],
         max_tokens: int = 3000,
         timeout: int = 120,
+        include_tools: bool = True,
     ) -> dict[str, Any]:
         if self.is_cloud and self.request_guard is None:
             raise pool.PoolError("blocked: cloud request has no configured budget controller")
@@ -193,6 +217,11 @@ class ModelIO:
                     if not message["content"].endswith(" /no_think"):
                         message["content"] += " /no_think"
                     break
+        tool_definitions = (
+            _tool_definitions(self.mcp_enabled, self.skills_enabled, self.review_enabled)
+            if include_tools and self.native_tools
+            else None
+        )
         if self.api == "ollama":
             full_prompt = "\n".join(str(message.get("content") or "") for message in conversation)
             if pool.SECRET.search(full_prompt) or pool.PRIVATE.search(full_prompt):
@@ -205,7 +234,7 @@ class ModelIO:
                     conversation,
                     max_tokens=min(max_tokens, self.ctx),
                     timeout=timeout,
-                    tools=_tool_definitions() if self.native_tools else None,
+                    tools=tool_definitions,
                     base_url=self.base_url,
                 )
             except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -223,7 +252,7 @@ class ModelIO:
                 else [("agent-cloud" if self.is_cloud else "agent-local", self.model_name)]
             ),
             messages=conversation,
-            tools=_tool_definitions() if self.native_tools else None,
+            tools=tool_definitions,
             temperature=self.temperature,
             presence_penalty=self.presence_penalty,
             allow_empty_response=not self.is_cloud,
@@ -255,7 +284,7 @@ class ModelIO:
             input_tokens = self.pool.validate_payload(
                 model,
                 conversation,
-                tools=_tool_definitions() if self.native_tools else None,
+                tools=_tool_definitions(self.mcp_enabled, self.skills_enabled) if self.native_tools else None,
                 temperature=self.temperature,
                 max_tokens=min(max_tokens, self.ctx),
                 presence_penalty=self.presence_penalty,

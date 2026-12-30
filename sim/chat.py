@@ -270,13 +270,50 @@ def interactive_repl(
 
     def ask_approval(action: dict[str, Any]) -> bool:
         name = action.get("name", "tool")
+        fingerprint = None
         if name == "bash":
             output_fn("Command requested: " + str(action.get("args", {}).get("command", "")))
+        if name == "mcp_call":
+            output_fn(
+                "MCP request in a network-disabled throwaway sandbox: "
+                + json.dumps(action.get("args", {}), ensure_ascii=False)
+            )
+        if name == "git_commit":
+            if active_tools is None:
+                output_fn("Commit refused: repository tools are not ready.")
+                return False
+            try:
+                preview, fingerprint = active_tools.git_commit_preview()
+            except ValueError as exc:
+                output_fn(f"Commit refused: {exc}")
+                return False
+            if preview.startswith("no staged changes"):
+                output_fn("Commit refused: there are no staged changes.")
+                return False
+            output_fn("Staged changes proposed for commit:\n" + preview)
         try:
-            answer = input_fn(f"Approve {name}? [y/N] ")
+            suffix = (
+                f" with message {action.get('args', {}).get('message', '')!r}"
+                if name == "git_commit"
+                else ""
+            )
+            answer = input_fn(f"Approve {name}{suffix}? [y/N] ")
         except (EOFError, KeyboardInterrupt):
             return False
-        return answer.strip().casefold() in {"y", "yes"}
+        approved = answer.strip().casefold() in {"y", "yes"}
+        if approved and name == "git_commit":
+            if active_tools is None or fingerprint is None:
+                output_fn("Commit refused: staged changes could not be verified.")
+                return False
+            try:
+                active_tools.approve_git_commit(
+                    action.get("args", {}).get("message", ""),
+                    fingerprint,
+                )
+            except ValueError as exc:
+                output_fn(f"Commit refused: {exc}")
+                return False
+        return approved
 
     def show_diff(path: str, old: bytes | None, new: bytes) -> bool:
         old_text = old.decode("utf-8", "replace") if old is not None else ""
@@ -297,7 +334,10 @@ def interactive_repl(
             return answer.strip().casefold() in {"y", "yes"}
         return True
 
+    active_tools: AgentTools | None = None
+
     def run_session(task: str | None, session_id: str | None = None) -> None:
+        nonlocal active_tools
         nonlocal last_session_id
         store = SessionStore(root, session_id, create=session_id is None)
         last_session_id = store.session_id
@@ -315,6 +355,7 @@ def interactive_repl(
             read_only_paths=permissions.read_only_paths,
             on_change=show_diff,
         )
+        active_tools = tools
         output_fn(f"Session: {store.session_id}")
         model = make_model(model_name)
         if getattr(model, "is_cloud", False):

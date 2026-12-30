@@ -29,8 +29,10 @@ tmp = pathlib.Path(tempfile.mkdtemp()); cfg = tmp / "pool.json"
 cfg.write_text(json.dumps({"providers": {}, "tasks": {"fast": [], "code": []}}))
 env = {**os.environ, "SIM_POOL": str(cfg), "SIM_POOL_STATE": str(tmp / "s.json")}
 cli = lambda *a: subprocess.run([sys.executable, str(R / "sim" / "__main__.py"), "pool", *a], capture_output=True, text=True, env=env, cwd=R / "sim")
-r = cli("host", "add", "kag1", URL, TOK, "--tasks", "code,fast")
+r = cli("host", "add", "kag1", URL, TOK, "--tasks", "code,fast", "--hours", "10")
 check("host add finds model and registers it", r.returncode == 0 and "stub-model" in r.stdout and json.loads(cfg.read_text())["tasks"]["code"][0]["provider"] == "kag1")
+host_provider = json.loads(cfg.read_text())["providers"]["kag1"]
+check("host policy allows code only for configured code task and expires", host_provider["code_ok"] and not host_provider["private_ok"] and isinstance(host_provider["expires_at"], float))
 check("host add with a wrong token refuses", cli("host", "add", "bad", URL, "wrong").returncode != 0 and "bad" not in json.loads(cfg.read_text())["providers"])
 check("host list shows it", "kag1" in cli("host", "list").stdout)
 P = pool.Pool(json.loads(cfg.read_text()), tmp / "s2.json")
@@ -45,5 +47,16 @@ try: P2.ask("hello", task="code"); ok = False
 except pool.PoolError: ok = True
 check("host down: error, then 5-minute cooldown (ephemeral)", ok and 250 < P2._s("kag1/host")["until"] - P2.clock() <= 300)
 check("local fallback when host down", P2.ask("hello", task="code", local=lambda p: "L")["provider"] == "local")
+expired = pool.Pool(
+    json.loads(cfg.read_text()),
+    tmp / "expired-state.json",
+    clock=lambda: host_provider["expires_at"] + 1,
+)
+try:
+    expired.ask("hello", task="code")
+    expiration_blocks = False
+except pool.PoolError as e:
+    expiration_blocks = "nothing (no usable keys)" in str(e)
+check("expired registered host cannot receive new requests", expiration_blocks)
 check("host remove cleans config", cli("host", "remove", "kag1").returncode == 0 and "kag1" not in json.loads(cfg.read_text())["providers"])
 print(f"host: {sum(res)}/{len(res)}"); sys.exit(0 if all(res) else 1)

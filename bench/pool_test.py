@@ -35,7 +35,17 @@ if MUT == "private": pool.SECRET = pool.PRIVATE = __import__("re").compile("$^")
 if MUT == "no-privacy": pool.Pool.validate_payload = lambda *args, **kwargs: 1
 res = []
 def check(name, cond): res.append((name, bool(cond))); print(("PASS " if cond else "FAIL ") + name)
-cfg = lambda **p: {"providers": p, "tasks": {"fast": [{"provider": n, "model": "m"} for n in p], "code": [{"provider": n, "model": "c"} for n in p]}}
+def cfg(**providers):
+    for settings in providers.values():
+        settings.setdefault("code_ok", True)
+        settings.setdefault("private_ok", False)
+    return {
+        "providers": providers,
+        "tasks": {
+            "fast": [{"provider": name, "model": "m"} for name in providers],
+            "code": [{"provider": name, "model": "c"} for name in providers],
+        },
+    }
 # 1 rotation across accounts of the same provider
 P = mk(cfg(a={"base_url": base, "keys": [{"key": "goodA", "label": "1"}, {"key": "goodB", "label": "2"}]}))
 used = []
@@ -122,6 +132,20 @@ try:
 except pool.PoolError as exc:
     budget_blocked = "budget cap reached" in str(exc)
 check("budget rejection occurs before provider request", budget_blocked and hits["good-budget"] == 0)
+P = mk(cfg(a={"base_url": base, "keys": ["race-a"]}, b={"base_url": base, "keys": ["race-b"]}))
+reserve_budget = P._provider_budget
+
+def race_provider_budget(provider, tokens, reserve):
+    if provider == "a" and reserve:
+        raise pool.PoolError("a token-per-day cap reached")
+    reserve_budget(provider, tokens, reserve)
+
+P._provider_budget = race_provider_budget
+r = P.ask("hi", task="fast")
+check(
+    "concurrent provider budget exhaustion falls through without sending",
+    r["provider"] == "b" and hits["race-a"] == 0 and hits["race-b"] == 1,
+)
 payloads = [
     {"messages": [{"role": "user", "content": "sk-abcdefghijklmnopqrstuvwxyz123456"}]},
     {"messages": [{"role": "tool", "content": "sk-abcdefghijklmnopqrstuvwxyz123456"}]},
@@ -151,6 +175,30 @@ try:
 except pool.PoolError as exc:
     protected_bypass = "protected path" in str(exc)
 check("allow_private cannot bypass protected-path policy", protected_bypass and hits["goodK"] == 0)
+P = mk(cfg(a={"base_url": base, "keys": ["private-denied"], "private_ok": False}))
+try:
+    P.ask("The diary says hello", task="fast", allow_private=True)
+    private_denied = False
+except pool.PoolError as e:
+    private_denied = "provider permission" in str(e)
+check("private caller opt-in cannot bypass provider policy", private_denied and hits["private-denied"] == 0)
+P = mk(cfg(a={"base_url": base, "keys": ["private-allowed"], "private_ok": True}))
+private_response = P.ask("The diary says hello", task="fast", allow_private=True)
+check("private content allowed only with both opt-ins", private_response["provider"] == "a" and hits["private-allowed"] == 1)
+P = mk(cfg(a={"base_url": base, "keys": ["secret-never-allowed"], "private_ok": True}))
+try:
+    P.ask("password: hunter2", task="fast", allow_private=True)
+    secret_denied = False
+except pool.PoolError as e:
+    secret_denied = "secret" in str(e)
+check("secret values are never sent even with both private opt-ins", secret_denied and hits["secret-never-allowed"] == 0)
+P = mk(cfg(a={"base_url": base, "keys": ["code-denied"], "code_ok": False}))
+try:
+    P.ask("write a function", task="code")
+    code_denied = False
+except pool.PoolError as e:
+    code_denied = "code-not-authorized" in str(e)
+check("code task requires provider code permission", code_denied and hits["code-denied"] == 0)
 # 10 state persistence, no keys stored, task kinds
 P = mk(cfg(a={"base_url": base, "keys": ["dead5", "goodL"]})); P.ask("hi", task="fast")
 raw = P.sp.read_text(); P2 = pool.Pool(P.cfg, P.sp, clock)
@@ -159,5 +207,66 @@ P = mk(cfg(a={"base_url": base, "keys": ["goodQ"]}))
 P.ask("hi", task="fast", temperature=1.0, presence_penalty=1.5)
 check("per-model sampling options are sent", requests[-1]["temperature"] == 1.0 and requests[-1]["presence_penalty"] == 1.5)
 check("task kinds", [pool.kind_of(x) for x in ("write a python function to sort", "prove that sqrt 2 is irrational", "what is the capital of France")] == ["code", "reason", "fast"])
+quota_time = [1_000.0]
+quota_state = pathlib.Path(tempfile.mkdtemp()) / "pool-state.json"
+message = [{"role": "user", "content": "quota test"}]
+quota_input = pool.Pool(
+    cfg(a={"base_url": base, "keys": ["quota"]}),
+    quota_state,
+    lambda: quota_time[0],
+).validate_payload("m", message, max_tokens=20)
+quota_cap = quota_input + 20
+quota_cfg = cfg(a={
+    "base_url": base,
+    "keys": ["quota"],
+    "tpm": quota_cap * 10,
+    "rpd": 1,
+    "tpd": quota_cap,
+})
+quota_pool = pool.Pool(quota_cfg, quota_state, lambda: quota_time[0])
+quota_pool.ask("quota test", task="fast", max_tokens=20)
+quota_restarted = pool.Pool(quota_cfg, quota_state, lambda: quota_time[0])
+quota_hits = hits["quota"]
+try:
+    quota_restarted.ask("quota test", task="fast", max_tokens=20)
+    daily_cap_enforced = False
+except pool.PoolError as e:
+    daily_cap_enforced = "request-per-day cap" in str(e)
+check("per-provider daily request cap persists across restart", daily_cap_enforced and hits["quota"] == quota_hits)
+quota_time[0] += 86_400
+quota_restarted.ask("quota test", task="fast", max_tokens=20)
+check("daily provider budget resets on UTC day boundary", hits["quota"] == quota_hits + 1)
+tpm_time = [2_000.0]
+tpm_state = pathlib.Path(tempfile.mkdtemp()) / "pool-state.json"
+tpm_cfg = cfg(a={
+    "base_url": base,
+    "keys": ["tpm"],
+    "tpm": quota_cap,
+})
+tpm_pool = pool.Pool(tpm_cfg, tpm_state, lambda: tpm_time[0])
+tpm_pool.ask("quota test", task="fast", max_tokens=20)
+tpm_hits = hits["tpm"]
+try:
+    tpm_pool.ask("quota test", task="fast", max_tokens=20)
+    tpm_cap_enforced = False
+except pool.PoolError as e:
+    tpm_cap_enforced = "token-per-minute cap" in str(e)
+check("per-provider token-per-minute cap blocks excess reservation", tpm_cap_enforced and hits["tpm"] == tpm_hits)
+tpm_time[0] += 61
+tpm_pool.ask("quota test", task="fast", max_tokens=20)
+check("provider token-per-minute cap expires after its window", hits["tpm"] == tpm_hits + 1)
+expiry_time = [2_000.0]
+expired_cfg = cfg(a={
+    "base_url": base,
+    "keys": ["expired"],
+    "expires_at": 1_999.0,
+})
+expired_pool = pool.Pool(expired_cfg, pathlib.Path(tempfile.mkdtemp()) / "expired.json", lambda: expiry_time[0])
+try:
+    expired_pool.ask("hi", task="fast")
+    expiry_enforced = False
+except pool.PoolError as e:
+    expiry_enforced = "nothing (no usable keys)" in str(e)
+check("expired host is not selected", expiry_enforced and hits["expired"] == 0)
 print(f"pool: {sum(ok for _, ok in res)}/{len(res)}")
 sys.exit(0 if all(ok for _, ok in res) else 1)

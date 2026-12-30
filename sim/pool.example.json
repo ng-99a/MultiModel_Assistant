@@ -1,8 +1,13 @@
 {
- "_help": "Copy to sim/pool.json (chmod 600). Under 'keys' put as many keys as you have per provider: plain strings, 'env:NAME', or {key, label, rpm}. Several accounts of the same provider = several entries; the pool rotates them (least recently used first) and skips any that hit a limit. Model names change: if a provider renamed one, the pool marks it bad for 10 minutes and moves on, then fix it here.",
+ "_help": "Copy to sim/pool.json (chmod 600). Provider code_ok and private_ok default false. tpm, rpd, and tpd are optional positive hard caps (no numeric defaults); unset/null means no cap for that counter. Under keys put strings, env:NAME, or {key, label, rpm}. Several accounts are rotated LRU. A renamed model is marked bad for 10 minutes.",
  "providers": {
   "groq": {
    "base_url": "https://api.groq.com/openai/v1",
+   "code_ok": false,
+   "private_ok": false,
+   "tpm": null,
+   "rpd": null,
+   "tpd": null,
    "rpm": 25,
    "keys": [
     {

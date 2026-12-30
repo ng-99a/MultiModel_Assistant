@@ -16,6 +16,12 @@ TOOL_SCHEMAS: dict[str, tuple[dict[str, type], dict[str, type]]] = {
     "write_file": ({"path": str, "content": str}, {}),
     "move_file": ({"src": str, "dst": str}, {}),
     "bash": ({"command": str}, {"timeout": int, "cwd": str}),
+    "git_diff": ({}, {}),
+    "git_commit": ({"message": str}, {}),
+    "mcp_list": ({"server": str}, {}),
+    "mcp_call": ({"server": str, "tool": str, "arguments": dict}, {}),
+    "use_skill": ({"name": str}, {}),
+    "review_diff": ({}, {}),
     "delete_file": ({"path": str}, {}),
 }
 

@@ -1,6 +1,7 @@
 {
  "qwen3:8b": {
   "base": "http://localhost:11434/v1",
+  "family": "qwen",
   "tier": "local",
   "slug": "qwen3-8b",
   "api": "ollama",
@@ -19,6 +20,7 @@
  },
  "loyal": {
   "base": "http://localhost:8080/v1",
+  "family": "loyal",
   "tier": "local",
   "slug": "loyal",
   "native_tools": true,
@@ -37,6 +39,7 @@
  },
  "inkling-2-mini": {
   "state": "state/kaggle1.json",
+  "family": "inkling",
   "tier": "cloud",
   "slug": "inkling-2-mini",
   "nothink": false,
@@ -52,6 +55,7 @@
  },
  "gpt-oss:20b": {
   "base": "http://localhost:11434/v1",
+  "family": "gpt-oss",
   "tier": "local",
   "slug": "gpt-oss-20b",
   "native_tools": true,

@@ -269,6 +269,38 @@ with tempfile.TemporaryDirectory() as temp:
             ])
     assert status == 0 and constructed == ["loyal"]
 
+class HybridWithoutCloudOptInLoop:
+    def __init__(self, model, tools, permissions, **kwargs):
+        assert model.active_route == "local"
+        assert model.cloud is None
+        assert model.cloud_unavailable_reason == "this run did not include --allow-cloud"
+
+    def run(self, task):
+        assert task == "read only"
+        return {"status": "completed", "answer": "local only"}
+
+
+with tempfile.TemporaryDirectory() as temp:
+    root = pathlib.Path(temp)
+    task = root / "task.md"
+    task.write_text("read only", encoding="utf-8")
+    enable_cloud(root, [("test-provider", "test-model")])
+    constructed = []
+
+    def local_model_factory(model_name, **kwargs):
+        constructed.append(model_name)
+        return StubModel(model_name, **kwargs)
+
+    with mock.patch.object(cli, "ModelIO", local_model_factory), mock.patch.object(
+        cli, "AgentLoop", HybridWithoutCloudOptInLoop
+    ):
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = cli.main([
+                "--headless", "--task", str(task), "--repo", str(root),
+                "--model", "loyal", "--route", "hybrid",
+            ])
+    assert status == 0 and constructed == ["loyal"]
+
 with mock.patch.object(chat, "interactive_repl", return_value=0) as repl:
     assert chat.main(["--model", "pool:code", "--allow-cloud"]) == 0
     assert repl.call_args.kwargs["allow_cloud"] is True

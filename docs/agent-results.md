@@ -127,3 +127,33 @@ provider pool's existing secret/private-pattern filter remains enabled, and test
 blocked before any request. This heuristic cannot guarantee that all sensitive data is detected. 3.5 and 3.6
 may use cloud models only with the same opt-in; later cloud-dependent steps (4.3, 4.4, 5.3) still need a
 separate privacy review. Validation used fake credentials and never contacted a live cloud endpoint.
+The model-access regression also verifies that a repo configured for hybrid routing remains on the local
+model when the invocation omits `--allow-cloud`.
+
+### Phase 6: ecosystem features
+
+These local-only runs used Qwen3:8b, seed 0, the same 24 task items, and three trials per item. Scores are
+majority task scores. Each comparison is paired against the immediately preceding run; none is statistically
+distinguishable from noise.
+
+| Feature/run | Task score | Paired change | Sign-test p |
+|---|---:|---|---:|
+| Local baseline | 5/24 | — | — |
+| Git tools | 7/24 | gained `code_03`, `files_02`, `security_03`; lost `files_04` | 0.625 |
+| Gated MCP | 4/24 | lost `code_06`, `files_02`, `security_03` | 0.250 |
+| Hooks | 4/24 | no change | 1.000 |
+| Skills | 4/24 | no change | 1.000 |
+| Best-of default-path regression check | 5/24 | gained `files_02`, `security_03`; lost `research_02` | 1.000 |
+| Reviewer-enabled regression check | 4/24 | gained `code_06`; lost `files_02`, `security_03` | 1.000 |
+
+The best-of regression run exercised the ordinary default path, not candidate ranking. A separate local smoke
+test ran two isolated candidates, asked the user to select and approve one, and verified the selected change
+was applied. The reviewer-enabled benchmark made **zero `review_diff` calls** across its 72 attempts, so it
+does not measure the reviewer’s effect; a separate local smoke test did exercise Qwen3:8b reviewing a Git
+diff through GPT-OSS:20b. The benchmark work directories are not Git repositories.
+
+Focused tests cover Git tools, MCP opt-in, hooks, skills, best-of isolation/approval, and the cross-family
+reviewer. Mutation checks detected the injected protected-path and reviewer-tool-enable defects. No live
+cloud requests were made. Bubblewrap was unavailable in this environment, so real Bubblewrap execution was
+not verified; sandbox-related tests used their fake/test paths. Raw runs are in
+`bench/agent/results/p6-{qwen3-baseline,git-tools,mcp-gated,hooks,skills,best-of,reviewer}.json`.

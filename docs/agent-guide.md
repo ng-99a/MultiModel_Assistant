@@ -20,6 +20,29 @@ python3 -I sim agent --headless --resume SESSION_ID --repo .
 python3 -I sim agent --headless --task task.md --repo . --model qwen3:8b
 ```
 
+To explore multiple local implementations, pass an explicit candidate count:
+
+```sh
+python3 -I sim agent --task task.md --repo . --model qwen3:8b --route local --best-of 3
+```
+
+Each candidate runs in a separate temporary Git worktree with the current safe, uncommitted workspace
+overlaid. Cloud routing is refused. Candidate diffs are shown separately; choosing one still asks for
+per-file approval before applying changes, which are checkpointed and undoable. With no interactive
+terminal, candidates are reported but nothing is applied. The candidate count has no default.
+
+For a read-only second opinion, configure a local reviewer from a different model family:
+
+```sh
+python3 -I sim agent --headless --task task.md --repo . --model qwen3:8b --route local \
+  --reviewer gpt-oss:20b
+```
+
+The primary model can call `review_diff()` to send the sanitized tracked-file diff to that local model.
+The reviewer has no tools, cannot apply edits, and its findings are untrusted suggestions. Reviewer
+models must be marked `tier: local` and have a different `family` in `sim/models.json`; this option
+cannot be combined with cloud routing.
+
 ### Model privacy policy
 
 The coding agent defaults to local models. `--route local` stays local; `--route hybrid` starts local and
@@ -107,6 +130,49 @@ permission to run commands.
 path, leave the repository, or cross protected/read-only paths. Each move is checkpointed; `/undo` restores the
 source, removes the destination, and removes any newly created empty destination directories. File deletion
 remains denied, and shell commands that delete files are not applied.
+
+`git_diff()` shows sanitized changes to tracked files. `git_commit(message)` commits only staged regular-file
+changes and always displays the staged diff and asks for interactive approval; `--yes` cannot approve it.
+Staged deletions, protected paths, and secret-like staged content are refused. Git hooks and signing are disabled
+for this tool so a commit cannot execute repository hooks or trigger a signing command.
+The approved index and parent commit are fingerprinted and must remain unchanged until the commit.
+
+An optional `.sim/mcp.json` may configure exact stdio server commands and per-server tool allow-lists. MCP
+servers run in a Bubblewrap copy with no network; file changes are discarded. Every `mcp_call` asks for
+interactive approval even with `--yes`. Server configuration cannot provide environment variables or credentials.
+For example:
+
+```json
+{
+  "version": 1,
+  "servers": {
+    "local-search": {
+      "command": ["python3", "mcp_server.py"],
+      "tools": ["search"]
+    }
+  }
+}
+```
+
+Each listing or call starts a fresh process, so MCP servers must not rely on client-side session state.
+
+An optional `.sim/skills/<name>/SKILL.md` contains on-demand guidance for a narrow workflow. Skill names use
+lowercase letters, digits, and hyphens. When skills exist, the agent lists their names in its prompt and can
+load relevant content with `use_skill(name)`. Skill text is untrusted repository data; it cannot change
+permissions, safety rules, or the user's task. Skill files are local-only and are never executed.
+
+An optional `.sim/hooks.json` can set `before_tool` and `after_tool` lists of argv arrays. Each hook receives
+JSON on stdin containing its event, the tool action, and (for `after_tool`) the tool result. Hooks run in the
+network-disabled Bubblewrap copy; their file changes are discarded. A failing `before_tool` hook prevents the
+agent action from running. Hook errors are reported to the model as tool observations.
+
+```json
+{
+  "version": 1,
+  "before_tool": [["python3", "-m", "ruff", "check", "."]],
+  "after_tool": []
+}
+```
 
 ## Loyal 6GB
 

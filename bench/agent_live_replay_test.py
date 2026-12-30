@@ -15,6 +15,7 @@ def replay(pair):
                 "base_url": "http://127.0.0.1:1/v1",
                 "rpm": None,
                 "timeout": 10,
+                "code_ok": True,
                 "keys": ["fake-replay-key"],
             },
         },

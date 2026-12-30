@@ -21,6 +21,8 @@ Several accounts of the same provider are just several entries in that provider'
 "groq": {
   "base_url": "https://api.groq.com/openai/v1",
   "rpm": 25,
+  "code_ok": true,
+  "private_ok": false,
   "keys": [
     {"key": "env:GROQ_KEY_1", "label": "me"},
     {"key": "env:GROQ_KEY_2", "label": "friend"},
@@ -28,6 +30,9 @@ Several accounts of the same provider are just several entries in that provider'
   ]
 }
 ```
+
+`code_ok` is a deliberate provider-level approval; leave it false or unset unless code may be sent there.
+`private_ok` is also false unless explicitly enabled. Secrets and protected paths are never eligible.
 
 ## 2. Use it
 
@@ -66,6 +71,8 @@ You can change these lists in the `tasks` section of `pool.json`. Each task is a
 
 **Key rotation.** Within a provider the key used least recently goes first, so accounts alternate evenly. Each key also has a requests-per-minute cap (`rpm` on the provider or on one key). A key at its cap is skipped until the minute is up.
 
+**Provider budgets.** Optional `tpm`, `rpd`, and `tpd` fields cap provider-wide tokens per minute, requests per UTC day, and tokens per UTC day. They have no numeric defaults. Each request reserves the estimated input plus requested maximum output before sending; failed attempts and fallbacks count. Counters persist in `state/pool_state.json.budgets.json`.
+
 **Failure handling:**
 
 | What happened | What the pool does |
@@ -78,7 +85,7 @@ You can change these lists in the `tasks` section of `pool.json`. Each task is a
 | All keys of a provider unavailable | Moves to the next provider in the task list. |
 | Nothing works | Uses the local model if one was given, otherwise raises `PoolError` listing which keys failed. |
 
-**Privacy guard.** A prompt that contains a password, a private key, an API-key pattern, or the words audio, wav, speaker, diary or voice clip is refused before anything is sent. This follows your rule that cloud APIs only get code and research prompts. To override it for one call, pass `allow_private=True` in code; the command line has no override.
+**Privacy guard.** The full outgoing payload is scanned, including messages, tool results and tool-call arguments. Secret patterns and protected paths are always blocked. A PRIVATE-pattern match (such as audio, speaker or diary content) is allowed only when both the caller explicitly passes `allow_private=True` and the selected provider has `private_ok: true`; the command line has no override.
 
 **Persistence.** Counters and cooldowns are saved in `state/pool_state.json`, so a dead key stays dead across runs. The file holds no key text, only ids like `groq/acct2`. Error messages and `status` never show a full key.
 
@@ -89,7 +96,7 @@ You can change these lists in the `tasks` section of `pool.json`. Each task is a
 | `sim/pool.json` | Your keys and routing. Permissions 600, listed in `.gitignore`. Do not share it. |
 | `sim/pool.example.json` | The template with every provider and the model lists. |
 | `state/pool_state.json` | Usage, cooldowns, dead flags. Safe to delete. |
-| `bench/pool_test.py` | 13 checks against a fake local server. Run `python3 -I bench/pool_test.py`. |
+| `bench/pool_test.py` | Fake-server coverage for pool routing, privacy, expiry, and provider budgets. Run `python3 -I bench/pool_test.py`. |
 
 ## 5. Limits and what to check
 
@@ -134,6 +141,10 @@ python3 sim/remote.py --local              # also allow the local qwen3:8b fallb
 
 Besides API providers, the pool can use a model you host yourself on a free GPU machine. The script `hosts/start_host.py` does the work. A hosted model is just another OpenAI-style URL, so it uses the same rotation, cooldowns and privacy guard.
 
+Provider-level privacy settings are opt-in: `code_ok` defaults to false and must be true before code tasks
+can reach that provider. `private_ok` defaults to false; a PRIVATE-pattern match can pass only when the
+caller also explicitly sets `allow_private=True`. Secret patterns and protected paths are always blocked.
+
 **Where to run it** (free tiers change; check each site's current limits and terms before relying on one):
 
 | Platform | What you get | Notes |
@@ -145,9 +156,9 @@ Besides API providers, the pool can use a model you host yourself on a free GPU 
 
 **Steps (Kaggle only; check current terms before hosting):**
 1. Make a notebook, switch the accelerator to GPU, and switch Internet on.
-2. Upload `hosts/start_host.py` or paste its contents into a cell, then run:
+2. Upload `hosts/start_host.py` or paste its contents into a cell, then run with a finite lifetime:
    ```
-   !python start_host.py --model gpt-oss:20b
+   !python start_host.py --model gpt-oss:20b --hours 3
    ```
    It installs Ollama, pulls the model, starts a token-protected proxy, opens a free Cloudflare quick tunnel and prints a `URL` and a `TOKEN`. A 16 GB T4 fits gpt-oss:20b (about 13 GB). Pick a smaller model if the GPU is smaller.
 3. Keep that cell running. On your laptop run the line it prints:
@@ -160,10 +171,11 @@ Besides API providers, the pool can use a model you host yourself on a free GPU 
 
 **What to expect:**
 - The tunnel URL changes every session and dies when the session ends. A dead host is rested for 5 minutes after each failure, and the pool uses your other providers or the local model meanwhile. When you start a new session, run `host add` again with the new URL.
+- `pool host add` accepts `--hours N` or `--expires-at UNIX`; expired endpoints are not selected for new requests. The Kaggle launcher publishes its actual start/stop timestamps and registers the endpoint with the corresponding expiration. `python3 sim pool kaggle usage` reports locally observed runtime over the last seven days; it is not Kaggle's official quota meter.
 - The proxy rejects any call without the token. The token is printed once in the notebook output, so treat that notebook as private and do not share its output.
 - Only code and research prompts should go to a hosted endpoint. The pool's privacy guard blocks passwords, keys and audio words, but your own rule that audio and speaker data never leave the servers still holds.
-- Free hosts are shared and slower than the API providers. Using a platform's free tier this way may be against its terms; check them first.
-- The launcher script itself is untested on a real Kaggle machine. The proxy, `host add`, `host remove`, the cooldown and the fallback are tested (`python3 -I bench/host_test.py`, 11 checks).
+- Free hosts are shared and slower than the API providers. Kaggle's permission for a tunnel-backed inference endpoint is unverified; see [hosting-notes.md](./hosting-notes.md). Do not use a real Kaggle endpoint until you check current terms and your account quota.
+- The launcher script itself is untested on a real Kaggle machine. The proxy, `host add`, `host remove`, expiry, cooldown and fallback use fake-server tests (`python3 -I bench/host_test.py`); lifecycle timestamp and weekly usage accounting use `python3 -I bench/kaggle_host_test.py`.
 
 **Kaggle API.** If you give me your Kaggle API token later, I can write a small notebook and push it with the Kaggle command-line tool, so the host starts without you pasting anything. I have not done this yet.
 

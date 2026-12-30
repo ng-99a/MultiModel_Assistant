@@ -43,7 +43,7 @@ elif cmd == "pool":
         import subprocess
         sys.exit(subprocess.run([sys.executable, str(pathlib.Path(__file__).parent / "kaggle_host.py"), *a[2:]]).returncode)
     elif len(a) > 1 and a[1] == "host":
-        import urllib.request, re as _re
+        import math, time, urllib.request, re as _re
         cfgp = pool.CFG
         d = json.loads(cfgp.read_text())
         sub = a[2] if len(a) > 2 else ""
@@ -59,7 +59,32 @@ elif cmd == "pool":
                 sys.exit(f"could not reach {url}/models ({type(e).__name__}); is the host running and is the token right?")
             model = a[a.index("--model") + 1] if "--model" in a else ids[0]
             tasks = a[a.index("--tasks") + 1].split(",") if "--tasks" in a else ["code", "reason", "long"]
-            d["providers"][name] = {"base_url": url, "rpm": 30, "timeout": 240, "ephemeral": True, "keys": [{"key": key, "label": "host"}]}
+            expires_at = None
+            if "--expires-at" in a:
+                try:
+                    expires_at = float(a[a.index("--expires-at") + 1])
+                except ValueError:
+                    sys.exit("--expires-at must be a positive Unix timestamp")
+                if not math.isfinite(expires_at) or expires_at <= time.time():
+                    sys.exit("--expires-at must be a future Unix timestamp")
+            elif "--hours" in a:
+                try:
+                    hours = float(a[a.index("--hours") + 1])
+                except ValueError:
+                    sys.exit("--hours must be a finite positive number")
+                if not math.isfinite(hours) or hours <= 0:
+                    sys.exit("--hours must be a finite positive number")
+                expires_at = time.time() + hours * 3600
+            d["providers"][name] = {
+                "base_url": url,
+                "rpm": 30,
+                "timeout": 240,
+                "ephemeral": True,
+                "code_ok": "code" in tasks,
+                "private_ok": False,
+                "expires_at": expires_at,
+                "keys": [{"key": key, "label": "host"}],
+            }
             for t in tasks:
                 d["tasks"].setdefault(t, [])
                 d["tasks"][t] = [c for c in d["tasks"][t] if c.get("provider") != name]
@@ -73,9 +98,11 @@ elif cmd == "pool":
             cfgp.write_text(json.dumps(d, indent=1)); print("removed", a[3])
         elif sub == "list":
             for n, v in d["providers"].items():
-                if v.get("ephemeral"): print(n, v["base_url"])
+                if v.get("ephemeral"):
+                    expiry = v.get("expires_at")
+                    print(n, v["base_url"], "expires_at=" + str(expiry) if expiry is not None else "no expiry configured")
         else:
-            print("pool host add NAME URL [TOKEN] [--model M] [--tasks code,reason] | host remove NAME | host list")
+            print("pool host add NAME URL [TOKEN] [--model M] [--tasks code,reason] [--hours N|--expires-at UNIX] | host remove NAME | host list")
     elif len(a) > 1 and a[1] == "reset":
         P.reset(a[2] if len(a) > 2 else None); print("reset")
     elif len(a) > 2 and a[1] == "ask":

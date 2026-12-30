@@ -11,8 +11,9 @@ from fnmatch import fnmatchcase
 from typing import Any
 
 
-READ_TOOLS = {"read_file", "glob", "grep"}
+READ_TOOLS = {"read_file", "glob", "grep", "git_diff", "mcp_list", "use_skill", "review_diff"}
 WRITE_TOOLS = {"edit_file", "write_file", "move_file", "bash"}
+EXPLICIT_APPROVAL_TOOLS = {"git_commit", "mcp_call"}
 DENIED_TOOLS = {"delete_file"}
 MODES = {"plan", "default", "accept-edits", "sandbox-auto"}
 DEFAULT_PROTECTED_PATHS = (".git", ".env", ".env.*", "state", ".sim", "sim/pool.json")
@@ -188,6 +189,12 @@ class Permissions:
             return False, f"{name} is always denied"
         if name in self.denied_tools:
             return False, f"{name} is denied by .sim/permissions.json"
+        if name in EXPLICIT_APPROVAL_TOOLS:
+            if self.mode == "plan":
+                return False, "plan mode is read-only"
+            if self.approve and self.approve(action):
+                return True, ""
+            return False, f"explicit interactive approval required for {name}; no action was taken"
         if name not in READ_TOOLS | WRITE_TOOLS:
             return False, f"tool is not allowed: {name}"
         paths = []
