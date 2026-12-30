@@ -146,6 +146,21 @@ distinguishable from noise.
 | Best-of default-path regression check | 5/24 | gained `files_02`, `security_03`; lost `research_02` | 1.000 |
 | Reviewer-enabled regression check | 4/24 | gained `code_06`; lost `files_02`, `security_03` | 1.000 |
 
+#### Loyal 6GB on the Phase 6 task set
+
+A full local-only run used Loyal 6GB (27B ternary, 4,096-token context), seed 0, 30 steps, 12,000
+cumulative tokens, a 900-second per-item timeout, and three trials per task. It scored **8/24** (95%
+Wilson CI 18.0%–53.3%), with trial scores 7/24, 6/24, and 8/24. Against the matching Qwen3:8b Phase 6
+baseline (5/24), the paired comparison gained `code_01`, `files_02`, `files_05`, `research_01`, and
+`security_03`, and lost `files_04` and `research_02` (sign-test p=0.453; not distinguishable from noise).
+The run took 4,585.9 seconds (median 54.0 seconds, p90 125.8 seconds); the adapter recorded 709,803
+estimated tokens and 272 tool calls. It had 46 cumulative token-budget stops and 13 local model errors:
+four timeouts, four HTTP 500 responses, three context overflows, and two other provider errors. No cloud
+tokens were used.
+
+The result is `bench/agent/results/p6-loyal-current.json`. Bash was enabled, but Bubblewrap was unavailable
+in this environment, so sandboxed Bash operations were refused; this run does not validate Bash workflows.
+
 The best-of regression run exercised the ordinary default path, not candidate ranking. A separate local smoke
 test ran two isolated candidates, asked the user to select and approve one, and verified the selected change
 was applied. The reviewer-enabled benchmark made **zero `review_diff` calls** across its 72 attempts, so it
